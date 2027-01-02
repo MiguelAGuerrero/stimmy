@@ -19,7 +19,8 @@
 
 import type { Link } from "../../src/core/index.ts";
 import { componentKind, componentProperties, isSeen, pathName, type ComponentPlace, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
-import { located, type Focus } from "./focus.ts";
+import type { Focus } from "./focus.ts";
+import { located } from "./focus-places.ts";
 
 export interface Alone {
   /** What it is, whichever copy stands for it: another `id` is another part. */

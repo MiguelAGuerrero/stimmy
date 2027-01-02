@@ -9,7 +9,6 @@
 
 import { FILMS, soundNumber, type ImageName } from "../../src/library/index.ts";
 import type { EntityDefinition } from "../../src/scene/index.ts";
-import { BEHAVIOURS } from "../sources/voice.ts";
 import { after, chartBy, colour, HELD, heldFor, LETS_GO, looks, played, TAPPED, TAPS } from "./build.ts";
 import { backdrop, each, everywhere, picture, ridge, sceneOf, sounding } from "./pictured.ts";
 

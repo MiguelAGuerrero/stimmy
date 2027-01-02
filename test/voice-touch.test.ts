@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createScene, expandRepeats, exposedValues, layout, type BehaviourUse, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, joinedOf, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, SKETCHED, slotAlone, SLOTS, stretchOf, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
+import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, joinedOf, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, slotAlone, SLOTS, stretchOf, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
 import { groundOf, laidTogether, toneSamples } from "../web/audio/played.ts";
 import { partsFrom, type SoundPart } from "../web/sources/parts.ts";
 import { targetIn } from "../web/voice-touch.ts";

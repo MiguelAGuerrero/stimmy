@@ -35,7 +35,7 @@ import type { Pointed } from "./ui/layers-panel.ts";
 import type { TempoHooks } from "./ui/tempo-control.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
 import { STEP, stepsFor } from "./stepper.ts";
-import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
+import { format, createTimeline } from "./ui/timeline.ts";
 import { effectKnobs, knobPages, type Knob } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
@@ -59,22 +59,22 @@ import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { motionPicker, type MotionAim, type MotionThing, type MotionTile } from "./ui/motion-picker.ts";
 import { amountOf, type Picking, type RowInput, type RowLinks, type RowMotion, type RowTag } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
-import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountMost, amountSpan, byRecent, followSizes, freshRack, kindOf, link, linksOn, looksBack, motionsByPlayer, movedOnWhole, canPlay, goesRound as knobGoesRound, heardShape, playedOnly, playPorts, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type PlayedBy } from "./ui/links.ts";
-import { expressionIcon, propertyIcon, shapeIcon, valueIcon } from "./ui/icons.ts";
+import { amountMost, amountSpan, byRecent, followSizes, freshRack, kindOf, link, linksOn, looksBack, motionsByPlayer, canPlay, goesRound as knobGoesRound, heardShape, playedOnly, playPorts, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type PlayedBy } from "./ui/links.ts";
+import { expressionIcon, propertyIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
 import { bringCards } from "./ui/bring-cards.ts";
 import { emptyView } from "./ui/empty-view.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
 import { canvasValues, dragged, type CanvasValue } from "./ui/canvas-values.ts";
-import { END, lineOf, START, withEnd, withLine, type Followed, type Line as DrawnLine, type PlayedBy as LinePlayedBy, type Pose } from "./ui/drawing.ts";
+import { END, lineOf, START, withEnd, withLine, type Followed, type Line as DrawnLine, type Pose } from "./ui/drawing.ts";
 import { edgeLine, isClosed, lengths, pointAlong } from "./render/along.ts";
-import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
+import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
-import { aloneOf, atFullest, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
+import { aloneOf, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
 import { reblended } from "./ui/blend-section.ts";
-import { ADD_MOTION, attachFocus, coreAt, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
+import { ADD_MOTION, attachFocus, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
+import { coreAt, located, steppedInto, type EntityCard } from "./ui/focus-places.ts";
 import { allApart, groupedRound, plainGroup } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
@@ -82,7 +82,7 @@ import { createSurfaces } from "./surfaces.ts";
 import { componentsIn, createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
 import { createPlayedVoices, heardLate, measuresOf, ROOT } from "./audio/played.ts";
-import { changed, hasLanes } from "./ui/lanes.ts";
+import { changed } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
@@ -91,27 +91,28 @@ import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, 
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
 import { keptClear, lyingScale, padBeside, PATTERNS, playedRoom, playScale, wholeRoom } from "./room.ts";
+import { createSteps } from "./steps.ts";
 import { historyOf, keepHistory, readBack } from "./undo-kept.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted, type MineEntry } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
 import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
-import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, unmade, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pruned, pathAt as pathAtRoot, unmade, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, brokenBy, deletePart, editedNames, fromMains, isEditable, mainGroup, isPart, isPartKept, ownParts, isPartUse, partAt, partFrom, partName, partsFor, partUsers, renamePart, savePart, withoutPlace, type Named } from "./parts.ts";
 import { drawnOf, editedIn, folded, madeIn, openedAt, withMain, type OpenPlace, type Written as Kept } from "./in-place.ts";
 import { addedComponent, badName, componentStanding, formulaStanding, formulaUsers, goesRound, mainAt, publishComponent, publishFormula, shareMains, unpublishFormula, updateComponent, updateFormula, withCopies, type Done } from "./named.ts";
 import { libraryFormulas } from "./kept-formulas.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { type Reached, HANDED, propertiesOfComponents, componentsIn as componentsUsed, detachedAt, chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { type Reached, HANDED, propertiesOfComponents, componentsIn as componentsUsed, detachedAt, chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
-import { givenBy, harmonyOf, inputNames, isLanding, lagInput, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
+import { givenBy, harmonyOf, inputNames, isLanding, lagInput, markWords, SHAPE_COLOURS, useInputs, wordOf } from "./vocabulary.ts";
 import { chordAt } from "./sources/harmony.ts";
 import { followedSound, forgetSound, readTimings } from "./on-sound.ts";
 import { createSoundClock, secondsInto } from "./sources/on-sound.ts";
-import { createActs, soundSource } from "./acts.ts";
+import { createActs } from "./acts.ts";
 import { createLandings } from "./landings.ts";
 import { createSceneTouch, followsTouch, GESTURES } from "./scene-touch.ts";
 import { cameraNow, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
@@ -121,6 +122,8 @@ import { bendOf } from "./audio/bend.ts";
 import { createPlayer } from "./audio/player.ts";
 import { createVoices, voicesOf } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
+import { boxColour, drawsItself, drawsLine, endsOn, frameOf, fullest, handleProperties, knobFor, knobNow, layoutStep, linePlayedBy, ovalAt, propertiesOn, shadowOf, topsLine, withKnob, type Boxed, type PlacedFrame, restsOf } from "./handles.ts";
+import { aimsOf, calledNow, colourOf, copiedAdds, expressionLabel, formulaValues, groupLabel, knobOf, linkedKnob, motionOf, movedBy, propertyLabel, rackName, reaches, soundWord, timelineProperties } from "./called.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
@@ -242,8 +245,7 @@ const world = opened.world;
 /** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
 const PLACED = expandScene(SCENE, LIBRARY).entities;
 // A scene of one's own (scenes/mine.ts): kept as it is edited, with an undo
-// history of its own. Edits close together (a slider dragged) are one step
-// back. An edit made by Undo or Redo is not a new one.
+// history of its own (steps.ts). An edit made by Undo or Redo is not a new one.
 /** The component being edited, when that is what the page is on (parts.ts). */
 const part = isPart(sceneName) ? sceneName : undefined;
 let mine = isMine(sceneName) || part !== undefined;
@@ -283,36 +285,30 @@ function writtenNow(): SceneDefinition {
   return scene;
 }
 const sceneNow = (): string => JSON.stringify(writtenNow());
-const history = { states: [sceneNow()], at: 0, last: 0, replaying: false, pending: false };
+const history = createSteps(sceneNow());
 const docUndo = document.querySelector<HTMLButtonElement>("#docUndo")!;
 const docRedo = document.querySelector<HTMLButtonElement>("#docRedo")!;
 function showHistory(): void {
   docUndo.disabled = history.at === 0;
   docRedo.disabled = history.at >= history.states.length - 1;
 }
-/** An edit was made: kept, and one more step back (or the last one, if it came just after). */
+/** The edit waiting to be kept, if there is one. */
+let keeping: number | undefined;
+/** An edit was made: kept once it (and any made with it) is done. */
 function edited(): void {
-  if (history.replaying || history.pending) return;
-  history.pending = true;
-  // Once the edit (and any made with it) is done.
-  setTimeout(() => {
-    history.pending = false;
-    const now = sceneNow();
-    if (now === history.states[history.at]) return;
-    const recent = performance.now() - history.last < 700 && history.at > 0 && history.at === history.states.length - 1;
-    history.states.length = history.at + 1;
-    if (recent) history.states[history.at] = now;
-    else {
-      history.states.push(now);
-      history.at++;
-    }
-    history.last = performance.now();
-    const refused = mine ? saved(JSON.parse(now)) : ownCopy(JSON.parse(now));
-    if (refused !== undefined) say(refused);
-    forgetStill(sceneName);
-    showHistory();
-    if (mine) void keepHistory(sceneName, history);
-  });
+  if (!history.replaying) keeping ??= window.setTimeout(keepEdit);
+}
+function keepEdit(): void {
+  if (keeping === undefined) return;
+  window.clearTimeout(keeping);
+  keeping = undefined;
+  const now = sceneNow();
+  if (!history.add(now, performance.now())) return;
+  const refused = mine ? saved(JSON.parse(now)) : ownCopy(JSON.parse(now));
+  if (refused !== undefined) say(refused);
+  forgetStill(sceneName);
+  showHistory();
+  if (mine) void keepHistory(sceneName, history);
 }
 /**
  * A built-in scene was edited: from here on it is a copy of the person's own,
@@ -388,7 +384,7 @@ function renameIn(change: (scene: SceneDefinition) => SceneDefinition): string |
     putBack(structuredClone(was));
     return error instanceof Error ? error.message : String(error);
   }
-  history.last = 0;
+  history.apart();
   edited();
   return undefined;
 }
@@ -397,7 +393,7 @@ function published(done: Done, label: string): void {
   if ("refused" in done) return say(done.refused);
   if (mine) renameIn(() => done.scene);
   editedNames(SCENE);
-  history.last = 0;
+  history.apart();
   say(`${label} is in the library`);
   focusBar?.refresh();
 }
@@ -513,8 +509,7 @@ function replay(at: number): void {
     putBack(scene);
     // A component open where it is used stays open, as it is now.
     if (was !== undefined && selected === was.entity && openPlace(was.entity, was.group, was.inner) === undefined && focus !== undefined) focusBar?.set(focus);
-    history.at = at;
-    history.last = 0;
+    history.went(at);
     if (at > 0 || !uncopied()) {
       const refused = mine ? saved(scene) : ownCopy(scene);
       if (refused !== undefined) say(refused);
@@ -529,8 +524,13 @@ function replay(at: number): void {
   showHistory();
   if (mine) void keepHistory(sceneName, history);
 }
-docUndo.addEventListener("click", () => replay(history.at - 1));
-docRedo.addEventListener("click", () => replay(history.at + 1));
+/** A step back (-1) or on (1), from what was just done though it was not kept yet. */
+function stepBy(by: -1 | 1): void {
+  keepEdit();
+  replay(history.at + by);
+}
+docUndo.addEventListener("click", () => stepBy(-1));
+docRedo.addEventListener("click", () => stepBy(1));
 showHistory();
 // What was done before the page was loaded again can still be undone; an edit made while it is read comes after it.
 if (mine) {
@@ -538,9 +538,7 @@ if (mine) {
   void historyOf(name).then((read) => {
     const before = readBack(read, now, (state) => JSON.stringify(withItsCopies(JSON.parse(state) as SceneDefinition)));
     if (before === undefined || sceneName !== name) return;
-    const since = history.states.slice(1);
-    history.states = [...before.states.slice(0, before.at + 1), ...(since.length > 0 ? since : before.states.slice(before.at + 1))];
-    history.at += before.at;
+    history.follow(before);
     showHistory();
   });
 }
@@ -638,16 +636,6 @@ function soundsOffered(): ReturnType<Sounds["list"]> {
   const all = sounds?.list() ?? [];
   return (sounds?.scene() ?? []).flatMap((id) => all.find((sound) => sound.id === id) ?? []);
 }
-/**
- * The device chain knows a sound's row by `sound:<id>:<word>`, never by its
- * name: a sound named "metronome" is still a sound.
- */
-const soundKey = (id: string, word: string) => `sound:${id}:${word}`;
-const fromSoundKey = (key: string) => {
-  const match = /^sound:(.+):([^:]+)$/.exec(key);
-  return match === null ? undefined : { id: match[1]!, word: match[2]! };
-};
-
 /** Where each thing's components are this frame, worked out once for all that ask. */
 const surfaces = createSurfaces(world, LIBRARY);
 /** What fingers and keys are holding, per entity. */
@@ -857,8 +845,6 @@ const landed = createLandings(world);
 const data = document.querySelector<HTMLElement>("#data")!;
 const debugFold = document.querySelector<HTMLDetailsElement>("#debugFold")!;
 debugFold.addEventListener("toggle", () => (needsDraw = true));
-/** A number for the Console and the Timeline: as many digits as it needs. */
-const format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 // The bottom dock's Timeline, Console and Project panel (ui/).
 const timeline = createTimeline(document.querySelector<HTMLCanvasElement>("#timeline")!, document.querySelector<HTMLElement>("#timelineSummary")!);
 /** The entity and lanes the Timeline was last set up with: a new entity starts it afresh, new lanes keep those that survive. */
@@ -1601,25 +1587,6 @@ function showPanels(): void {
   transport.showTempo();
 }
 
-/**
- * The Timeline's property lanes: each component's properties by its kind's
- * words, under the component, a colour as one lane, a place left out until
- * something moves it (as All lists them). Properties outside any
- * component follow by their names.
- */
-function timelineProperties(live: LiveEntity): TimelineProperty[] {
-  const specs = live.entity.patch.properties;
-  const rangeOf = (property: string) => (specs[property]?.range === undefined ? {} : { range: specs[property]!.range! });
-  const components = live.definition.components ?? {};
-  // A group's hundreds of copies would be thousands of lanes, each recorded every step: its path and what its copies hold stand for them.
-  const lanes: TimelineProperty[] = knobPages(live, LIBRARY).filter((page) => hasLanes(page.component, components[page.component]!)).flatMap((page) => page.knobs.map((knob) => ({
-    name: knob.property, label: knob.label, group: knob.component,
-    ...(knob.channels === undefined ? rangeOf(knob.property) : { colour: knob.channels }),
-  })));
-  for (const property of Object.keys(specs)) if (!Object.hasOwn(components, property.split(".")[0]!)) lanes.push({ name: property, ...rangeOf(property) });
-  return lanes;
-}
-
 // The Graph, the editor (ui/graph-view.ts): the scene, an entity, an
 // motion. A tab beside the scene on a desktop, the whole scene view on a
 // phone; the scene keeps running underneath.
@@ -1693,7 +1660,6 @@ const heardInScene = (name: string, component?: string) => !transport.paused && 
 for (const type of ["touchend", "pointerup", "click", "keydown"]) {
   document.addEventListener(type, () => voicesWait() && player.unlock(), { capture: true, passive: true });
 }
-
 
 // The voices played by touch, attached to a shape, a group or a whole entity
 // (docs/voices-plan.md): sounded by audio/played.ts, told who touches them by voice-touch.ts.
@@ -1801,7 +1767,7 @@ function removeVoices(entity: string, names: readonly string[]): string | undefi
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  history.last = 0;
+  history.apart();
   say(`${last} removed`, [{ label: "Undo", run: () => undo(entity, before) }]);
   return undefined;
 }
@@ -2166,11 +2132,6 @@ function showData(dt: number): void {
   data.textContent = lines.join("\n");
 }
 
-/** How far from an entity's centre must stay in view: its reach at rest, and some glow. */
-function reach(name: string): number {
-  return (reachOf(world.entities[name]!.definition, {}, LIBRARY) || 40) + 30;
-}
-
 /** How far an entity reaches from its centre now. */
 function reachNow(name: string): number {
   return surfaces.reach(name);
@@ -2309,24 +2270,6 @@ function liveRoot(live: LiveEntity, group: string, values: Readonly<Record<strin
   for (const { component, key, property } of moved) root = withControl(group, root, component, key, values[property] ?? 0, LIBRARY) ?? root;
   return root;
 }
-/** Where a frame is, and `at`, a point in it there. */
-interface PlacedFrame {
-  readonly x: number;
-  readonly y: number;
-  readonly angle: number;
-  readonly scale: number;
-  readonly at: (p: GuidePoint) => { x: number; y: number };
-}
-/** Where a group's path is on its entity, in the scene's pixels from the entity's middle. */
-function frameOf(group: string, root: ArrangementRoot, places: Readonly<Record<string, ComponentPlace>>): PlacedFrame | undefined {
-  // The path's own frame, its place, turn and scale (docs/path-plan.md); a lone shape has none, and sits in its parent's.
-  const frame = places[pathName(group)] ?? (root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent]);
-  if (frame === undefined) return undefined;
-  const { x, y, angle, scale } = frame;
-  const turn = (angle * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-  return { x, y, angle, scale, at: (p) => ({ x: x + (p.x * cos - p.y * sin) * scale, y: y + (p.x * sin + p.y * cos) * scale }) };
-}
 /** From a place on the chosen entity to the screen, and how large its pixel is there. */
 function onScreen(): { (p: { readonly x: number; readonly y: number }): { x: number; y: number }; readonly scale: number } {
   const view = viewNow();
@@ -2360,23 +2303,6 @@ interface KnobHandle {
   readonly label: string;
   /** It only goes round (where a ring starts), as ↻ does. */
   readonly wraps: boolean;
-}
-/** The root with one knob of step `index` set to `value`. */
-function withKnob(root: ArrangementRoot, index: number, knob: string, value: number): ArrangementRoot {
-  if (!isArrangement(root)) return root;
-  const steps = root.steps ?? [];
-  const step = steps[index]!;
-  if (!isEntryUse(step)) return root;
-  return { ...root, steps: steps.map((s, i): Step => (i === index ? { ...step, knobs: { ...step.knobs, [knob]: value } } : s)) } as ArrangementRoot;
-}
-/** A knob's value as the step gives it now; undefined for one written as a formula, which a drag would overwrite. */
-function knobNow(root: ArrangementRoot, index: number, knob: string): number | undefined {
-  if (!isArrangement(root)) return undefined;
-  const step = (root.steps ?? [])[index];
-  if (step === undefined || !isEntryUse(step)) return undefined;
-  const given = step.knobs?.[knob];
-  if (given === undefined) return entryOf(step.use, LIBRARY).knobs?.[knob]?.default;
-  return typeof given === "number" ? given : undefined;
 }
 /** The knob a free curve's point is dragged by: this, then which. */
 const POINT = "point:";
@@ -2422,39 +2348,6 @@ function knobHandles(root: ArrangementRoot, index: number): KnobHandle[] {
   byStep.set(index, out);
   return out;
 }
-/** The value of a knob that puts copy `copy` nearest `to` (in the group's frame): many tries across its range, then closer round the best. */
-function knobFor(root: ArrangementRoot, index: number, knob: string, copy: number, to: GuidePoint): number | undefined {
-  const step = isArrangement(root) ? (root.steps ?? [])[index] : undefined;
-  if (step === undefined || !isEntryUse(step)) return undefined;
-  const spec = entryOf(step.use, LIBRARY).knobs?.[knob];
-  if (spec === undefined) return undefined;
-  const miss = (v: number) => {
-    const at = copyCentres(withKnob(root, index, knob, v), LIBRARY)[copy];
-    return at === undefined ? Infinity : Math.hypot(at.x - to.x, at.y - to.y);
-  };
-  const tries = 48;
-  const width = (spec.max - spec.min) / tries;
-  let best = spec.min;
-  let least = Infinity;
-  for (let k = 0; k <= tries; k++) {
-    const v = spec.min + k * width;
-    const d = miss(v);
-    if (d < least) [best, least] = [v, d];
-  }
-  // Golden-section search between the tries either side of the best.
-  let [lo, hi] = [Math.max(spec.min, best - width), Math.min(spec.max, best + width)];
-  const g = (Math.sqrt(5) - 1) / 2;
-  for (let k = 0; k < 24; k++) {
-    const a = hi - g * (hi - lo);
-    const b = lo + g * (hi - lo);
-    if (miss(a) < miss(b)) hi = b;
-    else lo = a;
-  }
-  const v = (lo + hi) / 2;
-  const span = spec.max - spec.min;
-  const step_ = spec.whole === true ? 1 : span >= 100 ? 1 : span >= 10 ? 0.1 : span >= 1 ? 0.01 : 0.001;
-  return Math.min(spec.max, Math.max(spec.min, Math.round(v / step_) * step_));
-}
 /** Where the copies a held shape's group picks are, in the group's frame (docs/mockups/fill-groups.html, 2). */
 function heldPicked(root: ArrangementRoot, inner: readonly string[], key: string, over: number, within: readonly number[]): GuidePoint[] {
   const level = inner.length === 0 ? root : pathAtRoot(root, inner);
@@ -2481,8 +2374,6 @@ function guidesIn(root: ArrangementRoot, inner: readonly string[], chain = alone
   const own = empty ? slotsOf(root, LIBRARY, inner) : undefined;
   return { ...all, lines: [], centres: [], rooms: all.rooms.filter(within), slots: own?.slots.filter((_, k) => inCopy(own.copies![k]!.chain, chain)) ?? [], paths: all.paths.filter(within) };
 }
-/** Whether a path is drawn, so its guide need not be. */
-const drawsItself = (root: ArrangementRoot): boolean => (root.path?.strokeWidth ?? 0) > 0 || (root.path?.fillAmount ?? 0) > 0;
 function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements ?? {};
@@ -2708,52 +2599,12 @@ function topsNow(name: string): Tops | undefined {
   const look = focusBar!.value;
   return look === "height" || look === "width" ? topsOf(world.entities[selected]!.definition, name, look, LIBRARY) : undefined;
 }
-/** That curve as a line on the screen, broken where the next slot is not beside the last (a grid's next row). */
-function topsLine({ curve, top, breaks }: Tops, at: (p: GuidePoint) => string): string {
-  const [first, last] = [curve.points[0]!.at, curve.points.at(-1)!.at];
-  let d = "";
-  let drawing = false;
-  const steps = 160;
-  for (let k = 0; k <= steps; k++) {
-    const u = first + ((last - first) * k) / steps;
-    if (breaks.some(([from, to]) => u > from + 1e-6 && u < to - 1e-6)) drawing = false;
-    else {
-      d += `${drawing ? "L" : "M"}${at(top(u, curveAt(curve.points, u)!))}`;
-      drawing = true;
-    }
-  }
-  return d;
-}
-/** The step that lays a group's copies out: its first layout that is on. */
-function layoutStep(root: ArrangementRoot): number | undefined {
-  if (!isArrangement(root)) return undefined;
-  const at = (root.steps ?? []).findIndex((step) => isEntryUse(step) && step.off !== true && entryOf(step.use, LIBRARY).group === "place");
-  return at < 0 ? undefined : at;
-}
 /** Of a nested path's copies, the one touched last, or shown by itself. */
 function nestedHere(paths: Guide["paths"], inner: readonly string[]): Guide["paths"][number] | undefined {
   const own = paths.filter((p) => p.inner.join("\u0000") === inner.join("\u0000"));
   return own.find((p) => inCopy(aloneNow?.chain ?? touchedChain, p.chain)) ?? own[0];
 }
 
-/**
- * The box round what is chosen (ui/shape-box.ts): a shape's, from its kind's
- * own handles, or a path's, round its copies. Dragged by its middle, corners,
- * sides, ↻ and its colour's dot, in place of a form.
- */
-interface Boxed {
-  /** Where its frame is on the screen, and its box and handles in it. */
-  readonly frame: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number };
-  readonly sides: Sides;
-  readonly handles: readonly HandleAt[];
-  /** What its properties are written to, and its own turn and scale in what holds it. */
-  readonly control: string;
-  readonly own: { readonly angle: number; readonly scale: number };
-  readonly shape?: { readonly shaping: Shaping; readonly kind: ComponentKind; readonly drawn: Readonly<Record<string, number>>; readonly colour?: string; /** Its middle is a handle: not where a touch puts copies in a group and out. */ readonly body: boolean };
-  readonly path?: { readonly group: string };
-  /** The whole entity, by its place in the scene: moved, and no more. */
-  readonly whole?: true;
-}
 /** The values the view open has no edge to drag for: a button each (ui/canvas-values.ts). */
 function valuesOn({ control, shape, whole }: Boxed, set: HandleSet): CanvasValue[] {
   const definition = shownDefinition(selected);
@@ -2762,17 +2613,6 @@ function valuesOn({ control, shape, whole }: Boxed, set: HandleSet): CanvasValue
   const taken = new Set((shape?.kind.handles ?? []).flatMap((handle) => Object.keys(handle.set ?? {})));
   // A formula is changed where it is written.
   return canvasValues(set, propertiesOn(use), taken).filter(({ key }) => formulaText(definition, `${control}.${key}`, LIBRARY) === undefined);
-}
-/** Its properties, each as its kind has it and as it is set. */
-function propertiesOn(use: ComponentUse): Record<string, Partial<PropertyKind>> {
-  const kind = componentKind(use, LIBRARY);
-  return Object.fromEntries(Object.entries(componentProperties(use, LIBRARY)).map(([key, set]) => [key, { ...kind.properties[key], ...set }]));
-}
-/** Where a shape's shadow falls, from its middle, while it has one. */
-const shadowOf = ({ shape }: Boxed): Point | undefined => ((shape?.drawn.shadowAmount ?? 0) > 0 ? { x: shape!.drawn.shadowX ?? 0, y: shape!.drawn.shadowY ?? 0 } : undefined);
-/** Whether `component` is a path that shows by itself now: with a stroke or a fill. */
-function drawsLine(live: LiveEntity, component: string, values: Readonly<Record<string, number>> = live.state.values): boolean {
-  return live.definition.components?.[component]?.traces !== undefined && ((values[`${component}.strokeWidth`] ?? 0) > 0 || (values[`${component}.fillAmount`] ?? 0) > 0);
 }
 /** Round the line and the fill of a path that shows by itself, from its entity's middle; undefined for anything else. */
 function lineBox(live: LiveEntity, component: string, place: ComponentPlace, values: Readonly<Record<string, number>> = live.state.values): Sides | undefined {
@@ -3029,18 +2869,6 @@ function lineBoxed({ shape, path }: Boxed): readonly Point[] | undefined {
   const lines = root === undefined ? [] : guidesFor(root).lines.filter((line) => line.length > 1);
   return lines[0];
 }
-/** Where the two ends of `line` are taken on `points`, as shares of it: two at one place stand apart. */
-function endsOn(points: readonly Point[], [start, end]: readonly [number, number], scale: number): [number, number] {
-  const aside = Math.min(0.2, 15 / Math.max(1, lengths(points).at(-1)! * scale));
-  const gap = isClosed(points) ? Math.min(end - start, 1 - (end - start)) : end - start;
-  if (gap >= 2 * aside) return [start, end];
-  // Whole, the start of a closed one is after its end.
-  const by = (end - start > 0.5 ? -1 : 1) * (aside - gap / 2);
-  const [a, b] = [start - by, end + by];
-  if (isClosed(points)) return [((a % 1) + 1) % 1, ((b % 1) + 1) % 1];
-  const off = a < 0 ? -a : b > 1 ? 1 - b : 0;
-  return [a + off, b + off];
-}
 /** What a finger draws the line of `component` by: round a closed one, out along a line, or across any other. */
 function followedBy(component: string): Followed {
   const boxed = boxNow(world.entities[selected]!, aimedNow());
@@ -3122,11 +2950,6 @@ function dragLine(event: PointerEvent, boxed: Boxed, end: 0 | 1): void {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 }
-/** The inputs that may play a line: the scene's first tap and hold, and its finger. */
-function linePlayedBy(): LinePlayedBy {
-  const { moment, span } = markWords();
-  return { moment, span, finger: wordOf("drag")?.finger ?? { on: "finger", across: "fingerAcross", up: "fingerUp" } };
-}
 
 /** What of a box is drawn, as text: the same, and it is not drawn again. */
 function boxKey(boxed: Boxed): string {
@@ -3137,11 +2960,6 @@ function boxKey(boxed: Boxed): string {
   const shadow = shadowOf(boxed);
   const line = lineNow();
   return `|box ${line === undefined || line.component !== control ? "" : `line ${line.pose} ${line.line[line.pose].join()} `}${shadow === undefined ? "" : `${n(shadow.x)},${n(shadow.y)} `}${compact() ? "compact " : ""}${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
-}
-/** The colour of what is boxed, as it is drawn. */
-function boxColour(shape: NonNullable<Boxed["shape"]>): Oklch {
-  const at = (k: string) => shape.drawn[`${shape.colour}.${k}`] ?? 0;
-  return { l: at("l"), c: at("c"), h: ((at("h") % 360) + 360) % 360 };
 }
 /** Which of a box's handles show: all of them, or those of the view open in the focus bar. */
 type HandleSet = "all" | "place" | "shape" | "look" | "none";
@@ -3327,26 +3145,6 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   return group;
 }
 
-/** The properties a handle changes, by their full names: what a tap on it links. */
-function handleProperties(boxed: Boxed, what: string): string[] {
-  const { control, shape, handles } = boxed;
-  // Its place in the scene is not a property: nothing drives it.
-  if (boxed.whole === true) return [];
-  const on = (...keys: string[]) => keys.map((key) => `${control}.${key}`);
-  if (what === "place") return on("x", "y");
-  if (what === "turn") return on("angle");
-  if (what === "scale") return on("scale");
-  if (what === "shadow") return on("shadowX", "shadowY");
-  if (what === "line 0") return on(START);
-  if (what === "line 1") return on(END);
-  if (what.startsWith("value ")) return on(what.slice(6));
-  if (what === "colour") return shape?.colour === undefined ? [] : on(`${shape.colour}.h`, `${shape.colour}.l`, `${shape.colour}.c`);
-  const name = handles[Number(what)]?.name;
-  if (name === undefined) return [];
-  if (shape === undefined) return on(name);
-  const sets = Object.keys(shape.kind.handles?.find((h) => h.name === name)?.set ?? {});
-  return on(...sets);
-}
 /** A handle tapped: what it does linked, by the driver in hand, or by the one the bar then asks for. */
 function linkHandle(properties: readonly string[]): void {
   const usable = properties.filter((property) => rowLinks.armed(property) !== undefined);
@@ -3971,7 +3769,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     focusBar?.choicesAt(mark.top + mark.height / 2, mark.left + mark.width / 2);
     return void focusBar?.set({ at: "filling", group: name!, inner, ...(replace === undefined ? {} : { replace }) });
   }
-  if (handle === "near") return dragNear(event, entity, name!);
+  if (handle === "near") return dragNear(entity, name!);
   if (handle === "top") return dragTop(event, entity, name!, Number(target.getAttribute("data-point")));
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
   // A nested path's lines are touched, not dragged: a drag there would move the whole group.
@@ -4125,7 +3923,7 @@ function dragTop(event: PointerEvent, entity: string, name: string, index: numbe
   window.addEventListener("pointercancel", up);
 }
 /** The ring round where the group was last played, dragged: how far "near" reaches (src/scene/reach.ts). */
-function dragNear(event: PointerEvent, entity: string, name: string): void {
+function dragNear(entity: string, name: string): void {
   const input = focusBar?.hearing;
   const ring = guideMark.querySelector(".near-ring");
   if (input === undefined || ring === null) return;
@@ -4296,7 +4094,6 @@ function markSelection(): void {
     markShown = "";
     return;
   }
-  const live = world.entities[selected]!;
   const zoom = viewScale();
   const radius = (reachNow(selected) || 24) * zoom;
   const centre = origin();
@@ -4309,17 +4106,6 @@ function markSelection(): void {
   selectionMark.hidden = false;
   selectionMark.style.width = selectionMark.style.height = `${size}px`;
   selectionMark.style.transform = `translate(${centre.x + at.x - size / 2}px, ${centre.y + at.y - size / 2}px)`;
-}
-
-/** The oval over a shape that is not as wide as it is tall, or not about its place (a line): what a touch and a frame go by, where a circle would be far off. */
-function ovalAt(live: LiveEntity, component: string, place: ComponentPlace, at: Parameters<typeof ovalOf>[1]): Oval | undefined {
-  const use = live.definition.components?.[component];
-  if (use === undefined || isUnseen(use.kind)) return undefined;
-  const kind = componentKind(use, LIBRARY);
-  // Only those two: every shape is asked at every touch.
-  if (kind.box === undefined || ((live.state.values[`${component}.stretch`] ?? 1) === (live.state.values[`${component}.tall`] ?? 1) && kind.box.left !== 0)) return undefined;
-  const sides = sidesOf(kind, drawnValues(component, use, kind, place, live.state.values, LIBRARY));
-  return sides === undefined ? undefined : ovalOf(sides, at);
 }
 
 /** Every component in the scene as it shows now, for pick: its centre in the view's px and its reach. */
@@ -4461,13 +4247,6 @@ function editStates(edit: { readonly definition: EntityDefinition; readonly rack
   if (refused !== undefined) say(refused);
   return refused;
 }
-/** An input of the scene, and what it is called; none where the scene has none of the name. */
-const calledNow = (input: string) => {
-  const word = wordOf(input);
-  return word === undefined ? undefined : { input, label: word.label };
-};
-/** The formulas that take nothing, the scene's and the library's, by name: each a value a link or an arrow can read. */
-const formulaValues = (): string[] => Object.entries(LIBRARY.functions ?? {}).filter(([name, { params }]) => params.length === 0 && /^\w+$/.test(name)).map(([name]) => name);
 const stateChart = createStateChart({
   registry: LIBRARY,
   definition: () => world.entities[selected]!.definition,
@@ -4796,7 +4575,7 @@ focusBar = attachFocus({
   },
   // One thing done, a step back by itself however soon after the last.
   announce: (text) => {
-    history.last = 0;
+    history.apart();
     say(text);
   },
   preview: (choices) => previews.show(...inSmall(choices, false)),
@@ -4890,7 +4669,7 @@ focusBar = attachFocus({
         const { components, formulas } = SCENE;
         const { makes, racks, charts } = partFrom(withoutPlace(live.definition, group), live.racks, [group], LIBRARY);
         const made = addedComponent(SCENE, { makes, racks, ...(charts === undefined ? {} : { charts }) }, label);
-        history.last = 0;
+        history.apart();
         setNames({ ...SCENE, components: made.components });
         const refused = tryRebuild(at, { definition: withArrangement(live.definition, group, { ...root, main: made.key }) });
         if (refused !== undefined) {
@@ -5132,7 +4911,7 @@ for (const type of ["pointerup", "pointercancel"] as const) window.addEventListe
   setTimeout(() => {
     [viewZoom, viewPan] = [tapView.zoom, tapView.pan];
     viewMoved();
-    replay(history.at + (tapped === 3 ? 1 : -1));
+    stepBy(tapped === 3 ? 1 : -1);
   });
 }, { capture: true });
 /** A finger down on the scene that chooses as it lifts, unless another comes down first: then the two move the view. */
@@ -5420,13 +5199,6 @@ function chooseTouched(hit: Touched): void {
 /** The colour of a motion's chip and tag: one that remembers as its event, any other by its place in the library, one of the person's own as what it was made from. */
 const EXPRESSION_COLOURS = ["#7fd3ff", "#b08cff", "#ffc46b", "#ff8c9a", "#6bdfb0", "#ff9f5a", "#7fb0ff", "#ff7a6b", "#c9e265", "#e58cff", "#5fd0c5", "#a8b0c8"];
 const expressionColour = (behaviour: string): string => MEMORY_COLOURS[remembers(behaviour)!] ?? (kindOf(behaviour) === "state" ? STATE_COLOUR : undefined) ?? EXPRESSION_COLOURS[Math.max(0, MOTIONS.indexOf(kindOf(behaviour))) % EXPRESSION_COLOURS.length]!;
-/** What a motion is called, and what a link made of it is named. */
-const expressionLabel = (behaviour: string): string => LIBRARY.expressions?.[behaviour]?.label ?? behaviour;
-/** The sound's word a link hears: its first beat, else its first hold, else a level. */
-function soundWord(words: readonly string[]): { word: string; shape: NonNullable<ReturnType<typeof wordOf>>["shape"] } | undefined {
-  const shaped = words.map((word) => ({ word, shape: wordOf(word)?.shape })).filter((w): w is { word: string; shape: NonNullable<typeof w.shape> } => w.shape !== undefined);
-  return shaped.find((w) => w.shape === "moment") ?? shaped.find((w) => w.shape === "span") ?? shaped[0];
-}
 function trayChips(): TrayChip[] {
   const chips: TrayChip[] = [];
   const live = world.entities[selected]!;
@@ -5465,56 +5237,6 @@ function trayChips(): TrayChip[] {
 }
 /** The entity whose motion a shared chip names: the one selected when it was armed. */
 let armedFrom = "";
-/** What a new behaviour from `armed` is called. */
-function rackName(armed: Armed): string {
-  const driver = armed.driver;
-  if (driver.kind === "motion") {
-    const base = expressionLabel(driver.motion);
-    return driver.by === undefined || !Object.values(useOf(driver, {})?.in ?? {}).includes(driver.by) ? base : `${base} by ${wordOf(driver.by)?.label ?? driver.by}`;
-  }
-  if (driver.kind === "input" || driver.kind === "sound") {
-    const label = expressionLabel(useOf(driver, {})!.behaviour);
-    return driver.shape === "moment" || driver.shape === "span" ? `${armed.chip.label} ${label}` : `${label} ${armed.chip.label}`;
-  }
-  return armed.chip.label;
-}
-/** What the editor calls a component (`partLabel`): a group's path by its group ("ring"), the rest by name. */
-const groupLabel = (live: LiveEntity, component: string): string => partLabel(live.definition, component);
-/** What the editor calls a property: its component and its kind's label for it ("disc size"). */
-function propertyLabel(live: LiveEntity, property: string): string {
-  for (const page of knobPages(live, LIBRARY, true)) for (const knob of page.knobs) if ((knob.channels ?? [knob.property]).includes(property)) return `${groupLabel(live, page.component)} ${knob.label}`;
-  return property;
-}
-/** One property of `live` as a knob by itself: a colour's hue alone, not the colour. */
-function knobOf(live: LiveEntity, property: string): Knob | undefined {
-  const dot = property.indexOf(".");
-  const component = property.slice(0, dot);
-  if (live.definition.effects?.[component] !== undefined) return effectKnobs(live.definition, LIBRARY).find((knob) => knob.property === property);
-  const use = live.definition.components?.[component];
-  const spec = use === undefined ? undefined : componentProperties(use, LIBRARY)[property.slice(dot + 1)];
-  if (use === undefined || spec === undefined) return undefined;
-  return {
-    property, component, label: propertyName(property.slice(dot + 1), spec, componentKind(use, LIBRARY).colourLabels ?? {}), type: spec.type, rest: spec.rest,
-    ...(spec.range === undefined ? {} : { min: spec.range.min, max: spec.range.max }), ...(spec.wraps === true ? { wraps: true } : {}),
-  };
-}
-/** The whole colour `property` is a channel of, if it is one. */
-const colourOf = (live: LiveEntity, property: string): Knob | undefined => knobPages(live, LIBRARY).flatMap((page) => page.knobs).find((knob) => knob.channels?.includes(property) === true);
-/** The motion a driver plays, by name; undefined where nothing can play it. */
-function motionOf(live: LiveEntity, driver: Driver): string | undefined {
-  if (driver.kind !== "shared") return useOf(driver, markWords())?.behaviour;
-  const use = live.definition.racks?.[driver.rack];
-  return use !== undefined && isBehaviour(use) ? use.behaviour : undefined;
-}
-/** Whether `driver` has something to do on `property`: a tint, on the colour it is part of. */
-function reaches(live: LiveEntity, driver: Driver, property: string): boolean {
-  const motion = motionOf(live, driver);
-  const knob = knobOf(live, property);
-  if (motion === undefined || knob === undefined) return false;
-  const on = kindOf(motion) === "tint" ? colourOf(live, property) : knob;
-  if (on === undefined || !suits(motion, on)) return false;
-  return driver.kind !== "shared" || !linksOn(live.definition, live.racks, on).some((tag) => tag.rack === driver.rack);
-}
 /** The chosen entity's properties that move, to move `property` by. */
 function valueChips(property: string): TrayChip[] {
   const live = world.entities[selected]!;
@@ -5605,11 +5327,6 @@ const propertyAmounts = amountsLinked((key) => {
 }, (key) => focusBar?.linked(amountOf(key)!.property));
 /** The same for the focus bar's rows, each with the tray under it once its link is pressed. */
 const barLinks: RowLinks = { ...rowLinks, strip: (key) => tray!.under(key), amounts: { ...propertyAmounts, strip: (key) => tray!.under(key) } };
-/** What of `use`'s says a copy on another entity keeps: those of the scene's inputs, as the entity's motions stay with it. */
-function copiedAdds(use: BehaviourUse): { adds?: BehaviourUse["adds"] } {
-  const adds = Object.fromEntries(Object.entries(use.adds ?? {}).map(([port, list]) => [port, list.filter((add) => !add.from.includes(".")).map(({ by: _, ...add }) => add)]).filter(([, list]) => list!.length > 0));
-  return Object.keys(adds).length === 0 ? {} : { adds };
-}
 /** The motion `rack` of the chosen entity. */
 function motionAt(rack: string): BehaviourUse | undefined {
   const use = world.entities[selected]!.definition.racks?.[rack];
@@ -5840,7 +5557,6 @@ function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
     links: {
       has: () => true,
       tags: (port) => {
-        const live = world.entities[selected]!;
         const use = motionAt(rack);
         const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
         if (use === undefined || control === undefined) return [];
@@ -5873,12 +5589,6 @@ function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
       }),
     },
   };
-}
-/** What `rack`'s link on `property` is an amount of: for a colour mixed, all of it. */
-function linkedKnob(live: LiveEntity, property: string, rack: string): Knob | undefined {
-  const knob = knobOf(live, property);
-  const mixes = knob !== undefined && linksOn(live.definition, live.racks, knob).some((tag) => tag.rack === rack && tag.mixes);
-  return mixes ? colourOf(live, property) ?? knob : knob;
 }
 function tryRebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): string | undefined {
   try {
@@ -5978,37 +5688,11 @@ function linkTo(entity: string, targets: readonly LinkTarget[], armed: Armed | u
 }
 /** What the next motion of a Motions view is to move, picked before it, and the view it was picked in. */
 let motionAim: { readonly entity: string; readonly scope: string | undefined; readonly aim: MotionAim } | undefined;
-/** The components a motion of `scope` can be put on: itself, or all that the entity holds by itself. */
-const onOf = (live: LiveEntity, scope: string | undefined): readonly string[] =>
-  scope !== undefined ? [scope] : knobPages(live, LIBRARY, true).map((page) => page.component).filter((component) => ((use) => use.parent === undefined && use.kind !== "voice")(live.definition.components![component]!));
-/** What a motion of `scope` can be aimed at: each component with every value it has, its place first (`SECTIONS`). */
-function aimsOf(live: LiveEntity, scope: string | undefined): MotionThing[] {
-  const pages = knobPages(live, LIBRARY, true);
-  return onOf(live, scope).flatMap((component) => {
-    const use = live.definition.components?.[component];
-    const page = pages.find((one) => one.component === component);
-    if (use === undefined || page === undefined) return [];
-    const specs = componentProperties(use, LIBRARY);
-    const section = (knob: Knob) => SECTIONS.indexOf(specs[knob.property.slice(component.length + 1)]?.section ?? "shape");
-    const values = [...page.knobs].sort((a, b) => section(a) - section(b)).map((knob) => ({ key: knob.property, label: knob.label, icon: valueIcon(knob.label) ?? propertyIcon(knob.property, knob.type) }));
-    return [{ key: component, label: groupLabel(live, component), values }];
-  });
-}
 /** What was picked in this view, less what is no longer there. */
 function aimNow(entity: string, scope: string | undefined, things: readonly MotionThing[]): MotionAim {
   const aim = motionAim?.entity === entity && motionAim.scope === scope ? motionAim.aim : undefined;
   const thing = things.find(({ key }) => key === aim?.thing);
   return aim === undefined || thing === undefined ? { values: [] } : { thing: thing.key, values: aim.values.filter((value) => thing.values.some(({ key }) => key === value)) };
-}
-/** What `motion` would move of what is aimed at: the values picked, if it suits them all; with none picked, what it usually moves. */
-function movedBy(live: LiveEntity, scope: string | undefined, motion: string, aim: MotionAim): Knob[] {
-  const components = live.definition.components ?? {};
-  const knobs = knobPages(live, LIBRARY, true).flatMap((page) => page.knobs);
-  if (aim.values.length > 0) {
-    const chosen = knobs.filter((knob) => aim.values.includes(knob.property));
-    return chosen.every((knob) => suits(motion, knob)) ? chosen : [];
-  }
-  return onOf(live, aim.thing ?? scope).flatMap((component) => movedOnWhole(motion, component, components[component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === component).map(([child, use]) => ({ component: child, kind: use.kind }))));
 }
 const PLAYER_NAMES: Readonly<Record<PlayedBy, string>> = { itself: "By itself", tap: "Tap", hold: "Hold", finger: "Finger" };
 /** The motions to pick from for `scope`, by what plays them, the person's own first: those that can move what is aimed at, and have something to play them. */
@@ -6106,14 +5790,14 @@ function removeComponent(entity: string, name: string, from?: EntityDefinition):
     return error instanceof Error ? error.message : String(error);
   }
   // By itself, however soon after the last.
-  history.last = 0;
+  history.apart();
   say(`${what} removed${nested > 0 ? `, with ${nested} in it` : ""}`, [{ label: "Undo", run: () => undo(entity, before) }]);
   return undefined;
 }
 type Before = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
 /** Say what an edit took away, with Undo; the next edit is one of its own, however soon. */
 function sayRemoved(entity: string, text: string, before: Before): void {
-  history.last = 0;
+  history.apart();
   say(text, [{ label: "Undo", run: () => undo(entity, before) }]);
 }
 /** Put `entity` back as it was before an edit: its definition and the racks it ran. */
@@ -6238,7 +5922,6 @@ function placeOver(): void {
     tray!.disarm();
   }
 }
-
 
 /** Whether the pad is put away from beside the scene, on a phone on its side: the scene has all the window. */
 const padAway = (): boolean => padBeside() && looperElement.classList.contains("folded");
@@ -6944,11 +6627,6 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   return { x: fit.x - seen.x * fit.scale, y: fit.y - seen.y * fit.scale, scale: fit.scale, middle: seen };
 }
 
-/** An entity's properties at rest. */
-const restsOf = (live: LiveEntity): Record<string, number> => Object.fromEntries(Object.entries(live.entity.patch.properties).map(([name, { rest }]) => [name, rest]));
-
-/** An entity's values with all that moves its lengths at its most (`atFullest`). */
-const fullest = (live: LiveEntity): Record<string, number> => atFullest(live.state.values, restsOf(live), live.entity.patch.links);
 
 /** The boxes of what is seen round `now` and is no part of it, measured from where its own are. */
 function behind(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Box[] {
@@ -7176,7 +6854,7 @@ window.addEventListener("keydown", (event) => {
   // The Sounds panel has a history of its own.
   if (event.target instanceof Element && event.target.closest("#sounds") !== null) return;
   event.preventDefault();
-  replay(history.at + (key === "y" || event.shiftKey ? 1 : -1));
+  stepBy(key === "y" || event.shiftKey ? 1 : -1);
 });
 // What is chosen in the scene, from the keyboard while editing, as design tools have it: Delete, the arrows
 // (a pixel, ten with Shift), Escape up a level, and Ctrl or ⌘ D for another. A panel being used keeps its own.

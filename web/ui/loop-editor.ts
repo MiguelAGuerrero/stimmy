@@ -31,6 +31,7 @@ import type { Target } from "../acts.ts";
 import { copy, editable, hitsOf, move, quantize, remove, slide, snapped, strengthen, stretch, type Hit } from "../sources/edit.ts";
 import { CONDITIONS, cut, type Condition, type Loop, type LoopPlay } from "../sources/loop.ts";
 import { BEATS_PER_BAR } from "../sources/tempo.ts";
+import { plain as el } from "./dom.ts";
 
 /** A loop the editor shows: a ring on the pad. */
 export interface EditRow {
@@ -86,13 +87,6 @@ const FINE = 1 / 24;
 const wrap = (x: number, m: number) => ((x % m) + m) % m;
 
 export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
-    const it = document.createElement(tag);
-    it.className = className;
-    if (text !== undefined) it.textContent = text;
-    if (it instanceof HTMLButtonElement) it.type = "button";
-    return it;
-  };
   const element = el("section", "mix sheet loop-editor");
   element.hidden = true;
   element.tabIndex = -1;

@@ -237,11 +237,6 @@ export function movedBy(live: LiveEntity, rack: string): string[] {
   return patch.links.flatMap((link, i) => linkRacks?.[i] === rack || (linkRacks?.[i] ?? null) === null && typeof link.from === "string" && nodeOf(link.from, reached) !== undefined ? [link.to] : []);
 }
 
-/** The entity's node that a link from `from` comes out of: itself or its dotted prefix, if it is one. */
-function ownNode(from: string, definition: EntityDefinition): string {
-  return nodeOf(from, new Set(Object.keys(definition.nodes))) ?? from;
-}
-
 /** The entity graph of `live`: its feeds, and its modulation matrix. */
 export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
   const { definition, entity } = live;
@@ -253,6 +248,7 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
   // assigned rack's, as `instantiate` recorded (linkRacks).
   const owners = entity.linkRacks ?? entity.patch.links.map(() => null);
   const offered = (definition.racks ?? {}) as Readonly<Record<string, Record_>>;
+  const own = new Set(Object.keys(definition.nodes));
   const counts = new Map<string, number>();
   const cells: Cell[] = [];
   const ownDrivers: Driver[] = [];
@@ -265,7 +261,7 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
       // A copy's fixed offset is a link from a number: nothing drives it.
       if (typeof link.from !== "string") return;
       path = ["links", i];
-      driver = Object.hasOwn(parameters, link.from) ? link.from : ownNode(link.from, definition);
+      driver = Object.hasOwn(parameters, link.from) ? link.from : nodeOf(link.from, own) ?? link.from;
       if (!known.has(driver)) {
         known.add(driver);
         ownDrivers.push({ key: driver, kind: "node", node: driver });
@@ -308,6 +304,7 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
 function columnsOf(live: LiveEntity, cells: readonly Cell[], colours: readonly string[]): Column[] {
   const components = new Set(Object.keys(live.definition.components ?? {}));
   const properties = Object.keys(live.entity.patch.properties);
+  const all = new Set(properties);
   const driven = new Set(cells.map((cell) => cell.property));
   const columns: Column[] = [];
   const done = new Set<string>();
@@ -318,7 +315,7 @@ function columnsOf(live: LiveEntity, cells: readonly Cell[], colours: readonly s
     const label = component === undefined ? property : property.slice(dot + 1);
     const colour = colours.find((name) => property.startsWith(`${name}.`));
     const channels = colour === undefined ? [] : ["l", "c", "h"].map((channel) => `${colour}.${channel}`);
-    if (channels.length === 3 && channels.every((channel) => properties.includes(channel))) {
+    if (channels.length === 3 && channels.every((channel) => all.has(channel))) {
       for (const channel of channels) done.add(channel);
       if (!channels.some((channel) => driven.has(channel))) continue;
       const name = label.slice(0, -2);

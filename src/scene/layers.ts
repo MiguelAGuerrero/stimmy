@@ -8,7 +8,7 @@
 // order they are written in. A group (an arrangement) goes by its own name
 // there. A component before its own parent in the list is drawn behind it.
 
-import { componentKind, componentProperties, type ComponentUse, type EntityDefinition, type Registry } from "./entity.ts";
+import { componentKind, type ComponentUse, type EntityDefinition, type Registry } from "./entity.ts";
 import { pathName } from "./arrange.ts";
 
 /** One component as a layer: what is in it, back to front, itself among them where `null` is. */

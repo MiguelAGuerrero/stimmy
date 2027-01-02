@@ -24,6 +24,7 @@ import { redrawn } from "./motion.ts";
 import { icon } from "./icons.ts";
 import { arrive } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
+import { plain as el } from "./dom.ts";
 
 export interface LibraryHooks {
   /** The library: each sound's id and name. */
@@ -88,13 +89,6 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
   /** Presets are being made: one folder at a time. */
   let making: string | undefined;
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
-    const it = document.createElement(tag);
-    it.className = className;
-    if (text !== undefined) it.textContent = text;
-    if (it instanceof HTMLButtonElement) it.type = "button";
-    return it;
-  };
   const button = (className: string, iconName: Parameters<typeof icon>[0] | undefined, text: string, label: string, act: () => void) => {
     const it = el("button", className);
     if (iconName !== undefined) it.append(icon(iconName));

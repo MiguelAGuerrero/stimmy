@@ -15,6 +15,7 @@ import { linksOn, unlink } from "../web/ui/links.ts";
 import { blankScene, rooted } from "../web/scenes/mine.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { isSceneSettled } from "../src/scene/index.ts";
+import { part, sweep } from "./long.ts";
 
 const at = { x: 0, y: 0 };
 const PLAIN: EntityDefinition = { components: { disc: { kind: "disc" } }, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
@@ -158,8 +159,8 @@ test("a target is drawn over where it was drawn before, so an effect switched of
   assert.deepEqual(cover([90, 50, 110, 60]), [90, 50, 110, 60]);
 });
 
-test("an effect can be added to every built-in scene, as it is opened", () => {
-  for (const [name, { scene }] of Object.entries(BUILT_IN)) {
+sweep("an effect can be added to every built-in scene, as it is opened", () => {
+  for (const [name, { scene }] of part(Object.entries(BUILT_IN))) {
     const opened = rooted(scene);
     const world = createScene(opened, LIBRARY);
     const root = world.entities[world.root!]!.definition;

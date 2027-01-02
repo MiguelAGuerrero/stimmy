@@ -56,7 +56,7 @@ import { cutSamples, hasEdits, inPart, partOf, setPart, SHORTEST_SOUND, trimLeve
 import { HOP, suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { findHits } from "../sources/hits.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
-import { ACROSS, addPathPoint, dragAt, drawnPath, movePathPoint, placeAt, removePathPoint, type PathPoint } from "../sources/path.ts";
+import { ACROSS, addPathPoint, dragAt, drawnPath, movePathPoint, placeAt, type PathPoint } from "../sources/path.ts";
 import { fillsOf, trimFills, whatIsLeft, type Fill } from "../sources/fill.ts";
 import { riseLane, withRise } from "../sources/rise.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, drawStrengths, recordedMarks, removeMark, setMark, strengthThere, unmarked, type Press, type Stroke } from "../sources/marks.ts";
@@ -64,7 +64,8 @@ import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveG
 import { PHONE, reveal as revealIn } from "./shell.ts";
 import { createFillEditor, type Filled } from "./fill-editor.ts";
 import { iconMarkup, isIcon } from "./icons.ts";
-import { wordColour, givenBy, wordGlyph, has, markWords, moves, plainName, rises, SHAPE_COLOURS, soundWords, wordOf } from "../vocabulary.ts";
+import { wordColour, givenBy, wordGlyph, has, markWords, moves, plainName, rises, SHAPE_COLOURS, soundWords } from "../vocabulary.ts";
+import { describePoint, face, glyph, labelOf, laneKind, pointFields, round, shapeOf, tool, usedWords, valueAt, yOf } from "./clip-parts.ts";
 
 export interface ClipHost {
   buffer(record: SoundRecord): Promise<AudioBuffer>;
@@ -149,25 +150,14 @@ const describe = (mark: Mark) =>
   isSpan(mark) ? `${plainName(mark.word)} ${mark.start.toFixed(2)} to ${mark.end.toFixed(2)} s` : `${plainName(mark.word)} at ${mark.at.toFixed(2)} s`;
 
 export function createClipEditor(container: HTMLElement, player: Player, host: ClipHost): ClipEditor {
-  /** A toolbar button's face: an icon by name (ui/icons.ts), or a few characters (Speed's 1×). */
-  const face = (icon: string) => (isIcon(icon) ? iconMarkup(icon) : icon);
-  /** A toolbar button: an icon, and a label that a phone hides (the tooltip, a long press and the name stay). */
-  const tool = (name: string, icon: string, label: string, tip: string, toggle = false) =>
-    `<button type="button" class="${name}" title="${tip}" aria-label="${label}"${toggle ? ` aria-pressed="false"` : ""} tabindex="-1"><span class="icon" aria-hidden="true" data-face="${icon}">${face(icon)}</span><span class="label">${label}</span></button>`;
   // The lanes, read from the inputs the scene defines, never by name
   // (docs/signals-plan.md): marks for its first moment and first span, and a
   // drawn lane for each level and direction.
   const WORDS = markWords();
   const { moment: MOMENT, span: SPAN } = WORDS;
   const LEVELS = [...soundWords("level"), ...soundWords("direction")];
-  /** The shape a level lane draws: a direction rests in the middle. */
-  const shapeOf = (word: string) => wordOf(word)?.shape ?? "level";
   /** The input a level lane follows the sound's loudness onto: the first level. */
   const FOLLOWS = soundWords("level")[0];
-  const glyph = (word: string) => `<span style="color:${wordColour(word)}">${wordGlyph(word)}</span>`;
-  const labelOf = (word: string) => wordOf(word)?.label ?? word;
-  /** What is edited for `word`: marks at a moment, marks with a length, those with a rise or a path in the pane under them, or a line over the whole sound. */
-  const laneKind = (word: string) => (rises(word) ? "rise" : moves(word) ? "path" : shapeOf(word));
   // The body is a sheet's scroll area on a phone (ui/shell.ts); the title bar above it stays put.
   container.innerHTML = `
     <div class="clip-body">
@@ -864,7 +854,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // ---- The selection, the tools and trimming --------------------------------
 
-  const round = (t: number) => Math.round(t * 100) / 100;
   /** Set the selection, kept inside what shows and at least SHORTEST_SOUND long; the part that plays (all of it, untrimmed) is none. */
   const select = (next: Selection | undefined) => {
     if (next !== undefined && record !== undefined) {
@@ -1819,37 +1808,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     list.append(...buttons, add);
     pathPoints.replaceChildren(list);
   };
-  /** One point's place and time to type, a way back to them all, and a bin. */
-  const pointFields = (path: readonly PathPoint[], index: number, mark: SpanMark, set: (next: readonly PathPoint[] | undefined, chosen: number | undefined) => void): HTMLElement => {
-    const p = path[index]!;
-    const long = mark.end - mark.start;
-    const fields = Object.assign(document.createElement("div"), { className: "path-fields" });
-    const back = Object.assign(document.createElement("button"), { type: "button", textContent: "‹", title: "All points" });
-    back.setAttribute("aria-label", "All points");
-    back.addEventListener("click", () => set(undefined, undefined));
-    fields.append(back);
-    const field = (label: string, value: number, bounds: [number, number], to: (v: number) => Partial<PathPoint>) => {
-      const input = Object.assign(document.createElement("input"), { type: "number", inputMode: "decimal", step: "0.01", min: String(bounds[0]), max: String(bounds[1]), value: value.toFixed(2) });
-      input.addEventListener("keydown", (event) => event.stopPropagation());
-      input.addEventListener("change", () => {
-        const v = input.value.trim() === "" ? NaN : Number(input.value);
-        if (Number.isFinite(v)) set(movePathPoint(path, index, to(v)), index);
-        else input.value = value.toFixed(2);
-      });
-      const name = document.createElement("label");
-      name.append(label, input);
-      fields.append(name);
-    };
-    field("across", p.x, [-1, 1], (x) => ({ x }));
-    field("up", p.y, [-1, 1], (y) => ({ y }));
-    // The first and last are when the drag starts and ends: its edges on the wave.
-    if (index > 0 && index < path.length - 1) field("at", mark.start + p.at * long, [mark.start, mark.end], (t) => ({ at: (t - mark.start) / long }));
-    const bin = Object.assign(document.createElement("button"), { type: "button", className: "delete", innerHTML: iconMarkup("trash"), title: "Delete", disabled: path.length <= 2 });
-    bin.setAttribute("aria-label", "Delete this point");
-    bin.addEventListener("click", () => set(removePathPoint(path, index), undefined));
-    fields.append(bin);
-    return fields;
-  };
 
   // ---- The level lanes ------------------------------------------------------
 
@@ -1975,7 +1933,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     // Playing, it goes on from where it is, looping now or not.
     if (playing !== undefined) void host.play(next, playing.position(), undefined, undefined, undefined, playing.rate);
   });
-  const describePoint = (word: string, p: LevelPoint) => `${plainName(word)} ${p.value.toFixed(2)} at ${p.at.toFixed(2)} s`;
 
   // The follower: a few points with curves from the sound's own loudness,
   // then edited like any lane. Fewer or More follows it again, as one Undo step.
@@ -2057,17 +2014,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     addLevelPoint(word, at, value, now_());
   });
 
-  /** A value from a height in a lane: the top is the word's most, the bottom its least. */
-  const valueAt = (canvas: HTMLCanvasElement, word: string, clientY: number) => {
-    const rect = canvas.getBoundingClientRect();
-    const { min, max } = rangeOfWord(word);
-    const f = 1 - Math.min(1, Math.max(0, (clientY - rect.top - 4) / Math.max(1, rect.height - 8)));
-    return min + f * (max - min);
-  };
-  const yOf = (word: string, value: number, h: number) => {
-    const { min, max } = rangeOfWord(word);
-    return 4 + (1 - (value - min) / (max - min)) * (h - 8);
-  };
   /** Where a segment's diamond sits: half way through its time, on its curve (a step's, on its flat). */
   const middleOf = (word: string, a: LevelPoint, b: LevelPoint, h: number): [number, number] => {
     const curve = curveOf(a);
@@ -2514,16 +2460,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** The detail's fields, each refreshed in place while its mark or point stays chosen (46.M1). */
   let shownKey = "";
   let refreshers: (() => void)[] = [];
-  /** Whether the detail already shows `key`: then its fields are refreshed, not rebuilt. */
-  const same = (key: string) => {
-    if (key === shownKey && !detail.hidden) {
-      refreshers.forEach((refresh) => refresh());
-      return true;
-    }
-    shownKey = key;
-    refreshers = [];
-    return false;
-  };
   /** A newly chosen mark or point: its detail is brought into view, as a finger may have chosen it below the fold (46.M4). */
   const reveal = () => revealIn(detail);
   const removeChosenPoint = () => {
@@ -3320,8 +3256,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     draw();
   });
   const heardLine = $<HTMLElement>(".heard-line");
-  /** The inputs a sound uses: those it marks, and its drawn lanes. */
-  const usedWords = (it: SoundRecord) => [...new Set([...it.marks.flatMap((m) => givenBy(m.word)), ...(it.levels ?? []).filter((l) => l.points.length > 0).map((l) => l.word)])];
   /** The chips as they are: the one in hand, how many marks each lane has, and who hears what is in hand. */
   const showChips = () => {
     const inHand = job === "wave" ? "" : focus;

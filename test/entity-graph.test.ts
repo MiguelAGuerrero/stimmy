@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, instantiate, type EntityDefinition, type Shape } from "../src/scene/index.ts";
-import { SCENE } from "./circle.ts";
 import { PAIR } from "./small.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { wordOf } from "../web/vocabulary.ts";
 import { byEvent, canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, actsAt, feedsWith, handlesOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, reachedBy, writeAt, type FeedRow, type Fed } from "../web/ui/entity-graph.ts";
+import { part, sweep } from "./long.ts";
 
 const world = createScene(PAIR, LIBRARY);
 const circle = world.entities.circle!;
@@ -195,6 +195,6 @@ test("what an entity responds to is grouped by event, with what each feeds under
   assert.deepEqual(told([row("a", ["hit"], ["b"]), row("b", [], ["a"])]), { hit: ["a(b)"] }, "round and round is told once");
 });
 
-test("every built-in scene's entities have a graph", () => {
-  for (const { scene } of Object.values(SCENES)) for (const live of Object.values(createScene(scene, LIBRARY).entities)) assert.ok(entityGraph(live, LIBRARY).columns.length > 0);
+sweep("every built-in scene's entities have a graph", () => {
+  for (const { scene } of part(Object.values(SCENES))) for (const live of Object.values(createScene(scene, LIBRARY).entities)) assert.ok(entityGraph(live, LIBRARY).columns.length > 0);
 });

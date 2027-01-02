@@ -1,7 +1,6 @@
 // Bud, the rhythm game (docs/rhythm-game.md): played in time it is won, played
 // badly it is lost, and what is between is told apart.
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene, type Signal } from "../src/scene/index.ts";
@@ -9,6 +8,7 @@ import { BUILT_IN } from "../web/scenes/index.ts";
 import { written } from "../web/scenes/lines.ts";
 import { createLandings } from "../web/landings.ts";
 import { useInputs } from "../web/vocabulary.ts";
+import { long } from "./long.ts";
 
 const DT = 1 / 120;
 const MOODS = ["asleep", "hum", "skip", "dance", "storm", "morning"];
@@ -43,7 +43,7 @@ function played({ off = () => 0, skips = () => false, keeps = 1, mash = false, s
   return { read, count, moods };
 }
 
-test("bud: every ring touched in time, all four parts are gone through to a morning of three stars", () => {
+long("bud: every ring touched in time, all four parts are gone through to a morning of three stars", () => {
   const { read, count, moods } = played({ seconds: 70, until: "morning" });
   assert.deepEqual(moods, ["hum", "skip", "dance", "storm", "morning"]);
   assert.equal(count.slipped, undefined);
@@ -51,28 +51,28 @@ test("bud: every ring touched in time, all four parts are gone through to a morn
   assert.ok(count.chimed! > 10, "it glows, and what is played then chimes");
 });
 
-test("bud: a tap a little early or late still counts, for less", () => {
+long("bud: a tap a little early or late still counts, for less", () => {
   const near = played({ seconds: 18 });
   const wide = played({ seconds: 18, off: (k) => (k % 2 === 0 ? 0.13 : -0.09) });
   assert.equal(wide.count.slipped, undefined);
   assert.ok(wide.read("petals") > 1 && wide.read("petals") < 0.75 * near.read("petals"), `${wide.read("petals")} of ${near.read("petals")}`);
 });
 
-test("bud: missed, petals fold; and nothing played, it falls asleep", () => {
+long("bud: missed, petals fold; and nothing played, it falls asleep", () => {
   const some = played({ seconds: 18, skips: (k) => k % 3 === 2 });
   assert.ok(some.read("petals") < 0.6 * played({ seconds: 18 }).read("petals"));
   assert.ok(some.read("run") < 3);
   assert.deepEqual(played({ seconds: 14, skips: () => true }).moods, ["hum", "asleep"]);
 });
 
-test("bud: tapping all the time wins nothing, and a hold let go early is a slip", () => {
+long("bud: tapping all the time wins nothing, and a hold let go early is a slip", () => {
   const { read, count } = played({ seconds: 25, mash: true });
   assert.ok(read("petals") < 4, `${read("petals")}`);
   assert.ok(count.slipped! > 20);
   assert.ok(played({ seconds: 14, keeps: 0.3 }).count.slipped! >= 1);
 });
 
-test("a line is worked out as its formula says, and remembers", () => {
+long("a line is worked out as its formula says, and remembers", () => {
   const nodes = written({ n: "was(n) + 1", odd: "n % 2 == 1 and not (n > 5)", kept: "keep(n, odd, -1)" });
   const definition = { components: {}, properties: {}, nodes, links: [], exposes: { properties: [], events: {} } };
   const world = createScene({ entities: { one: { definition, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
@@ -85,7 +85,7 @@ test("a line is worked out as its formula says, and remembers", () => {
   assert.throws(() => written({ n: "tan(n)" }), /cannot/);
 });
 
-test("bud: a finger that lands before the last has lifted is a tap of its own, during a hold too", () => {
+long("bud: a finger that lands before the last has lifted is a tap of its own, during a hold too", () => {
   const world = createScene(BUILT_IN.bud!.scene, LIBRARY);
   useInputs(world.inputs);
   const landed = createLandings(world);

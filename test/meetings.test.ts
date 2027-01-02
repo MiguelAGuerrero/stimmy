@@ -1,7 +1,7 @@
 // The case studies of docs/meetings.md: states taken as shapes meet. What is
 // held here is what each is meant to go on doing, not where any shape is.
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { long } from "./long.ts";
 
 Object.assign(globalThis, { location: { search: "", href: "http://localhost/" }, localStorage: { getItem: () => null, setItem: () => {} } });
 const { KINDLING } = await import("../web/scenes/kindling.ts");
@@ -40,7 +40,7 @@ function goesOn(scene: SceneDefinition, group: string, count: number, names: rea
 const of = (group: string, count: number, state: string, read: Seen["read"]) => Array.from({ length: count }, (_, k) => read(`~${group}/${k + 1}/${group} (path) states.${state}`));
 const sum = (all: readonly number[]) => all.reduce((a, b) => a + b, 0);
 
-test("Kindling: a fire is out again, and what is spent does not catch", () => {
+long("Kindling: a fire is out again, and what is spent does not catch", () => {
   let [again, most] = [0, 0];
   let before: number[] = [];
   goesOn(KINDLING, "motes", 34, ["lit"], ({ read }) => {
@@ -53,7 +53,7 @@ test("Kindling: a fire is out again, and what is spent does not catch", () => {
   assert.ok(most >= 3 && most < 34, `${most}`);
 });
 
-test("Pursuit: every one is of one kind, and no kind has them all", () => {
+long("Pursuit: every one is of one kind, and no kind has them all", () => {
   let most = 0;
   goesOn(PURSUIT, "pack", 27, ["thorn more", "leaf more", "ring more"], ({ read, t }) => {
     const kinds = ["thorn", "leaf", "ring"].map((kind) => sum(of("pack", 27, kind, read)));
@@ -63,7 +63,7 @@ test("Pursuit: every one is of one kind, and no kind has them all", () => {
   assert.ok(most < 27, `${most}`);
 });
 
-test("Wells: a well at rest becomes what the place it is in makes it", () => {
+long("Wells: a well at rest becomes what the place it is in makes it", () => {
   let before: number[] = [];
   let turned = 0;
   goesOn(WELLS_SCENE, "wells", 6, ["spent", "draws", "sends"], ({ read }) => {
@@ -80,13 +80,13 @@ test("Wells: a well at rest becomes what the place it is in makes it", () => {
   assert.ok(turned >= 4, `${turned}`);
 });
 
-test("Crossing: pools meet, and part again", () => {
+long("Crossing: pools meet, and part again", () => {
   let most = 0;
   goesOn(CROSSING, "pools", 5, ["met", "parted"], ({ read }) => { most = Math.max(most, sum(of("pools", 5, "together", read))); });
   assert.ok(most >= 2, `${most}`);
 });
 
-test("a finger held changes where they go in all four", () => {
+long("a finger held changes where they go in all four", () => {
   for (const [scene, group, count] of [[KINDLING, "motes", 34], [PURSUIT, "pack", 27], [WELLS_SCENE, "wells", 6], [CROSSING, "pools", 5]] as const) {
     const where = (read: Seen["read"]) => Array.from({ length: count }, (_, k) => [read(`${group} ${k + 1} px`), read(`${group} ${k + 1} py`)] as const);
     const alone = where(run(scene, 4).read);

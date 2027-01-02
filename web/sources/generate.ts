@@ -18,8 +18,8 @@
 // beats (`generate`). Playing it, drawing it and printing it all ask it, so
 // they agree. Random order is seeded by the step, so it repeats exactly.
 
-import type { Act, Target } from "../acts.ts";
 import { FADED } from "./loop.ts";
+import { keyOf, type Act, type Target } from "../acts.ts";
 
 export type Order = "repeat" | "up" | "down" | "updown" | "played" | "random";
 
@@ -90,7 +90,7 @@ export const consumes = (gen: Generator): boolean => gen.runs.kind === "held" &&
 
 const isHold = (target: Target) => "entity" in target;
 /** Which note an act starts, changes or stops: where it landed is no part of it, as a stop landed nowhere. */
-const noteOf = ({ target, owner }: Act) => ("entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`);
+const noteOf = ({ target, owner }: Act) => keyOf(target, owner);
 const stepStrength = (gen: Generator, k: number) => gen.steps.length === 0 ? 1 : gen.steps[((k % gen.steps.length) + gen.steps.length) % gen.steps.length]!;
 /** When step `k` comes, from `anchor`: odd steps `swing` late. */
 const stepAt = (gen: Generator, anchor: number, k: number) => anchor + k * gen.rate + (k % 2 === 1 ? gen.swing * gen.rate : 0);

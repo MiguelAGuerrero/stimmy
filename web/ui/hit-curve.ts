@@ -10,7 +10,7 @@
 import { createState, step, type Curve } from "../../src/core/index.ts";
 import { buildNodes, type BehaviourUse, type ExpressionDefinition, type Json, type Registry, type SoundLanding } from "../../src/scene/index.ts";
 import { landedOn, landingsOn, muchOf, placesOf, secondsInto, type Place, type Timing } from "../sources/on-sound.ts";
-import { beatCurve, comes, curveRows, farAt, landing, LABELS, mark, MOMENTS, pressOf, rowOf, SAYS, steepest, type BeatHooks, type Moment, type Way } from "./beat-curve.ts";
+import { beatCurve, comes, curveRows, farAt, landing, mark, MOMENTS, pressOf, rowOf, SAYS, steepest, type BeatHooks, type Moment, type Way } from "./beat-curve.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
 

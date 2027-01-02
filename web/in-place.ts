@@ -7,7 +7,7 @@
 import { detachedAt, isArrangement, isBehaviour, isEntryUse, isMapping, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type LibraryEntry, type Made, type PathSettings, type RackDefinition, type Registry } from "../src/scene/index.ts";
 import { definitionOf, partFrom, withoutPlace, type Part } from "./parts.ts";
 import { madeAt, pathSplit, withArrangement, withPathAt } from "./ui/compose.ts";
-import { located } from "./ui/focus.ts";
+import { located } from "./ui/focus-places.ts";
 
 /** A component open where it is used. */
 export interface OpenPlace {

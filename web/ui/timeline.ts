@@ -108,7 +108,7 @@ export function lanesThatFit(height: number, properties: number, machines: numbe
 }
 
 /** A number as the lanes show it: as many digits as it needs. */
-const format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+export const format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 
 /** `summary`: an element the text summary is written into, for assistive technology. */
 export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement): Timeline {

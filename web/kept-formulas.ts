@@ -3,6 +3,7 @@
 // uses one has a copy of its own (named.ts), so nothing done here changes it.
 
 import type { OwnFunction, OwnFunctions } from "../src/scene/index.ts";
+import { onKeptElsewhere, readKept, triedToKeep } from "./kept.ts";
 
 const KEY = "stimmy.formulas";
 
@@ -12,31 +13,18 @@ export function asFormula(value: unknown): OwnFunction | undefined {
   return typeof body === "string" && Array.isArray(params) && params.every((one) => typeof one === "string") ? { params, body } : undefined;
 }
 
-function read(): Record<string, OwnFunction> {
-  try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
-    if (kept === null || typeof kept !== "object") return {};
-    return Object.fromEntries(Object.entries(kept).flatMap(([name, value]): [string, OwnFunction][] => {
-      const fn = /^[A-Za-z_]\w*$/.test(name) ? asFormula(value) : undefined;
-      return fn === undefined ? [] : [[name, fn]];
-    }));
-  } catch {
-    return {};
-  }
-}
+const read = (): Record<string, OwnFunction> => readKept(KEY, (value, name) => (/^[A-Za-z_]\w*$/.test(name) ? asFormula(value) : undefined));
 
 let own = read();
+onKeptElsewhere(KEY, () => void (own = read()));
 
 /** The library's formulas, by name. */
 export const libraryFormulas = (): OwnFunctions => own;
 
 /** Keep `next` as all there are; a message if it could not be. */
 export function keepFormulas(next: OwnFunctions): string | undefined {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch (error) {
-    return `not saved: ${error instanceof Error ? error.message : String(error)}`;
-  }
+  const refused = triedToKeep(KEY, own, next);
+  if (refused !== undefined) return refused;
   own = { ...next };
   return undefined;
 }

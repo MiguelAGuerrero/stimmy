@@ -15,7 +15,7 @@ import { imagesIn, wantImage } from "../render/images.ts";
 import { createStills } from "../render/stills.ts";
 import { BUILT_IN, lastScene, pickScene, readMine, rooted, SCENES } from "../scenes/index.ts";
 import { fileName, keepBrought, readSceneFile, writeSceneFile } from "../scenes/file.ts";
-import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
+import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted, unreadScenes } from "../scenes/mine.ts";
 import { el } from "./dom.ts";
 import { watched } from "./motion.ts";
 import { icon } from "./icons.ts";
@@ -289,6 +289,10 @@ export function openLauncher(container: HTMLElement): () => void {
   // A scene was deleted just before: said here, with Undo to bring it back and open it.
   const deleted = takeDeleted();
   if (deleted !== undefined) say(`${deleted.entry.label} deleted`, button("", () => pickScene(restoreMine(deleted.name, deleted.entry)), "Undo"));
+
+  // Some of the person's own cannot be read: nothing of them is lost, and it is said that they are not all here.
+  const unread = unreadScenes();
+  if (unread > 0 && deleted === undefined) say(unread === 1 ? "A scene of yours could not be read. It is still kept." : `${unread} of your scenes could not be read. They are still kept.`);
 
   if (waiting.size > 0) void drawStills(waiting, away.signal);
   return () => {

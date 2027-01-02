@@ -9,6 +9,7 @@ import { drawScene } from "../web/render/draw.ts";
 import { layersOf, machineRef } from "../src/scene/index.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { playedVoicesOf, strayVoices, voiceInput, voiceOf } from "../web/ui/voices.ts";
+import { long, part, sweep } from "./long.ts";
 
 const DT = 1 / 120;
 const start = (name: string) => {
@@ -23,7 +24,7 @@ const start = (name: string) => {
   return { world, entity, definition: world.entities[entity]!.definition, run, read, tap };
 };
 
-test("every voice is on something that is there, and every motion a voice plays has its voice", () => {
+long("every voice is on something that is there, and every motion a voice plays has its voice", () => {
   for (const name of ["choir", "whales", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons", "orbitals", "particles", "lights", "tessellation", "ripples", "mandala", "garden", "kaleidoscope", "comets", "breath", "storm", "candles", "sigil", "afternoon", "heart", "campfire", "blast", "incense", "cloud", "moonrise", "ink", "tide", "gilt"]) {
     const { definition } = start(name);
     const voices = playedVoicesOf(definition).map((it) => it.name);
@@ -52,7 +53,7 @@ test("the circle's beads: each tap lights the next, and squeezed, they draw in w
   assert.ok(read()["beads (path).scale"]! < wide - 0.1);
 });
 
-test("choir: one who sings is joined by those beside, then by all, and left alone the soprano begins", () => {
+long("choir: one who sings is joined by those beside, then by all, and left alone the soprano begins", () => {
   // Of six of one Singer, by which each is.
   const NAMES = ["alto", "soprano", "tenor", "mezzo", "bass", "baritone"];
   const voice = (name: string, which: string) => `singers ${NAMES.indexOf(name) + 1} singer 1 body 1 ${which}`;
@@ -117,7 +118,7 @@ test("wind bells: a finger past them rings them, and each at a pace of its own",
   assert.ok(gaps[3]! > gaps[0]! + 0.3, `${gaps}`);
 });
 
-test("drums: four taps evenly are a beat it keeps, and the others join it, a bar apart", () => {
+long("drums: four taps evenly are a beat it keeps, and the others join it, a bar apart", () => {
   const NAMES = ["low", "high", "block", "gourd"];
   /** When each drum plays by itself, taps coming at `taps`, all on the low one. */
   const playing = (taps: readonly number[], seconds: number) => {
@@ -327,11 +328,11 @@ test("seasons: season, weather and light each go their own way", () => {
   assert.ok(read()["leaves 5 leaf.scale"]! < 0.05, "and the tree is bare");
 });
 
-test("every built-in scene is drawn as it is written, parts clipped to what holds them included", () => {
-  for (const [name, { scene }] of Object.entries(BUILT_IN)) assert.doesNotThrow(() => drawScene(new THREE.Scene()).sync(createScene(scene, LIBRARY)), name);
+sweep("every built-in scene is drawn as it is written, parts clipped to what holds them included", () => {
+  for (const [name, { scene }] of part(Object.entries(BUILT_IN))) assert.doesNotThrow(() => drawScene(new THREE.Scene()).sync(createScene(scene, LIBRARY)), name);
 });
 
-test("vigil: three trials, each with its own ground and its own sparks, ended by time or by strikes", () => {
+long("vigil: three trials, each with its own ground and its own sparks, ended by time or by strikes", () => {
   const { world, run } = start("vigil");
   const trial = () => world.entities.caster!.state.nodes.trial!.group!.phase;
   const shown = (tiles: string) => world.entities.ground!.state.values[`${tiles} (path).opacity`]!;

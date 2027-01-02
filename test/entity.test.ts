@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assemble, checkEntity, colourOf, coloursOf, glyphOf, layout, reachOf, eventRules, exposedValues, instantiate, buildNodes, lookOf, withProperty, type Entity, type EntityDefinition, collectEvents } from "../src/scene/index.ts";
-import { compile, createState, step, type Link } from "../src/core/index.ts";
+import { compile, createState, step } from "../src/core/index.ts";
 import { gate, LIBRARY } from "../src/library/index.ts";
 import { readFileSync } from "node:fs";
 import { CIRCLE } from "./circle.ts";

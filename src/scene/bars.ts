@@ -25,7 +25,7 @@
 // it is in it: the answer moves on with every step rather than once a bar.
 
 import type { Beat } from "./beat.ts";
-import { reaches, type InputDefinitions, type Signal, type SoundHeard } from "./inputs.ts";
+import { reaches, type InputDefinitions, type Signal } from "./inputs.ts";
 
 /** What an input tells of the bar that was played. */
 export interface BarInput {

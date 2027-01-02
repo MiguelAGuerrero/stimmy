@@ -20,7 +20,7 @@
 //             (`retime`, `ontoBar`), so it loops with no gap and no overlap
 
 import { generate, type Generator } from "./generate.ts";
-import { isLoopOwner, type Act, type Target } from "../acts.ts";
+import { keyOf, isLoopOwner, type Act, type Target } from "../acts.ts";
 import { type Align, type Loop, type TimedAct } from "./loop.ts";
 
 /** Starts by one owner this close together, in beats, are one press: a tap that became a hold. */
@@ -38,8 +38,6 @@ export interface Played {
 
 export const startPlayed = (): Played => ({ acts: [], pruned: -Infinity });
 
-const keyOf = ({ target, owner }: Act) => ("entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`);
-
 /** Remember an act done at `now`, unless a loop did it. */
 export function remember(played: Played, act: Act, now: number): void {
   if (isLoopOwner(act.owner)) return;
@@ -56,7 +54,7 @@ export function forget(played: Played, now: number): void {
   const kept: Played["acts"] = [];
   for (let i = played.acts.length - 1; i >= 0; i--) {
     const it = played.acts[i]!;
-    const key = keyOf(it.act);
+    const key = keyOf(it.act.target, it.act.owner);
     if (it.at >= now - REMEMBERED || ("entity" in it.act.target && it.act.down && !stopped.has(key))) kept.push(it);
     if (!it.act.down) stopped.add(key);
   }
@@ -107,8 +105,6 @@ export function retime(played: Played, now: number, factor: number, shift = 0): 
   played.acts = played.acts.map((it) => ({ act: it.act, at: at(it.at) }));
 }
 
-/** How far to move the clock so `from` falls on a whole beat. */
-export const ontoBeat = (from: number): number => Math.round(from) - from;
 /** How far to move the clock so `from` falls on a bar line, bars of `bar` beats: the first loop's first hit is a bar's 1. */
 export const ontoBar = (from: number, bar: number): number => Math.round(from / bar) * bar - from;
 
@@ -145,7 +141,7 @@ export function phrase(played: Played, now: number, align?: Align): Phrase | und
   const open = new Map<string, Raw>();
   const ended = new Map<string, number>();
   for (const { act, at } of played.acts) {
-    const key = keyOf(act);
+    const key = keyOf(act.target, act.owner);
     const hold = "entity" in act.target;
     const held = open.get(key);
     if (act.down) {
@@ -205,7 +201,7 @@ export function keep(phrase: Phrase, beats: number): Loop | undefined {
   const acts: (TimedAct & { order: number })[] = [];
   for (let i = within.length - 1; i >= 0; i--) {
     const { note, at } = within[i]!;
-    const key = keyOf({ target: note.target, owner: note.owner, down: true });
+    const key = keyOf(note.target, note.owner);
     const until = next.get(key) ?? beats;
     if (until - at < LEAST) continue;
     next.set(key, at);
@@ -253,12 +249,12 @@ export function repeated(acts: readonly Act[], gen: Generator, origin: number): 
   const round = gen.rate * Math.max(1, gen.steps.length);
   const length = gen.runs.kind === "held" ? Math.ceil(round - EPS) : round;
   const notes = acts.map((act) => ({ target: act.target, owner: act.owner, start: 0, values: [{ at: 0, value: act.value ?? 1 }] }));
-  const from = new Map(acts.map((act) => [keyOf(act), act]));
+  const from = new Map(acts.map((act) => [keyOf(act.target, act.owner), act]));
   const made = [...acts.map((act) => ({ act, at: 0 })), ...generate({ ...gen, runs: { kind: "held" } }, { notes }, 0, length - EPS)];
   const marks = new Map<string, number>();
   let mark = 0;
   const timed = made.map(({ act, at }): TimedAct => {
-    const key = keyOf(act);
+    const key = keyOf(act.target, act.owner);
     if (act.down) marks.set(key, mark++);
     // Where it landed goes with it.
     return { ...kept(from.get(key)!), down: act.down, ...(act.value === undefined ? {} : { value: act.value }), at, mark: marks.get(key)! };

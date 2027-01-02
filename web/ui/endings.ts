@@ -19,7 +19,7 @@
 
 import { createState, step, type Patch } from "../../src/core/index.ts";
 import { buildNodes, type BehaviourMove, type BehaviourUse, type Ending, type Ends, type ExpressionDefinition, type Registry } from "../../src/scene/index.ts";
-import { el } from "./dom.ts";
+import { svg as S, el } from "./dom.ts";
 import type { Knob } from "./entity-graph.ts";
 import { LONGEST_AGO } from "./links.ts";
 import { fromFraction, grab, heldIn, numberControl, toFraction, type Held } from "./number.ts";
@@ -150,13 +150,6 @@ export function strikeOf(use: Pick<BehaviourUse, "behaviour" | "knobs">, registr
 
 // ---------------------------------------------------------------- drawing
 
-const NS = "http://www.w3.org/2000/svg";
-export const S = (tag: string, attributes: Record<string, string | number>, ...children: SVGElement[]): SVGElement => {
-  const it = document.createElementNS(NS, tag);
-  for (const [name, value] of Object.entries(attributes)) it.setAttribute(name, String(value));
-  it.append(...children);
-  return it;
-};
 const W = 100;
 /** A picture `tall` units tall, as wide as its room. */
 export const picture = (tall: number, ...inside: SVGElement[]) => S("svg", { class: "end-plot", viewBox: `0 0 ${W} ${tall}`, preserveAspectRatio: "none", "aria-hidden": "true" }, ...inside);

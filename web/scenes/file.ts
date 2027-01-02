@@ -20,6 +20,7 @@ import { asPart, isPartKey, partEntry, type Part } from "../parts.ts";
 import { settledIn, withCopies } from "../named.ts";
 import { checkPad, clampTempo } from "../sources/folders.ts";
 import { bringMine, readEntry, type MineEntry } from "./mine.ts";
+import { isRecord } from "../kept.ts";
 
 /** What the file is written as. Raised when an older app could not read it; what was kept in older words is brought forward by itself (`broughtForward`). */
 export const VERSION = 2;
@@ -42,7 +43,6 @@ export interface SceneFile {
   readonly sounds: readonly SoundInFile[];
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Where a formula calls one of `words`: "swell2(hold)", "spin.speed(tap)". */
 const callsOf = (words: readonly string[]) => new RegExp(`(?<![A-Za-z0-9_.])(${words.map(escaped).join("|")})(?=(?:\\.\\w+)?\\s*\\()`, "g");
@@ -51,7 +51,7 @@ const callsOf = (words: readonly string[]) => new RegExp(`(?<![A-Za-z0-9_.])(${w
 function mapped<T>(value: T, to: (text: string, key: string) => string, key = ""): T {
   if (typeof value === "string") return to(value, key) as T;
   if (Array.isArray(value)) return value.map((item) => mapped(item, to, key)) as T;
-  if (!isObject(value)) return value;
+  if (!isRecord(value)) return value;
   return Object.fromEntries(Object.entries(value).map(([at, inner]) => [at, mapped(inner, to, at)])) as T;
 }
 
@@ -135,7 +135,7 @@ function withoutMarkup(value: unknown, what: string): void {
 }
 
 function soundFrom(value: unknown): SoundRecord {
-  const { audio, target: _target, ...rest } = (isObject(value) ? value : {}) as Partial<SoundInFile>;
+  const { audio, target: _target, ...rest } = (isRecord(value) ? value : {}) as Partial<SoundInFile>;
   const what = typeof rest.name === "string" ? `the sound "${rest.name}"` : "a sound";
   const { id, name, length, peaks, marks } = rest;
   if (typeof id !== "string" || typeof name !== "string" || typeof length !== "number" || !(length > 0) || typeof audio?.base64 !== "string" || !Array.isArray(marks) || !marks.every((mark: unknown) => typeof mark === "object" && mark !== null)
@@ -181,10 +181,10 @@ export function readSceneFile(text: string, sounds: readonly SoundRecord[]): Bro
   } catch {
     throw new Error("it is not a scene");
   }
-  if (!isObject(file) || file.stimmy !== "scene" || typeof file.version !== "number") throw new Error("it is not a scene");
+  if (!isRecord(file) || file.stimmy !== "scene" || typeof file.version !== "number") throw new Error("it is not a scene");
   if (file.version > VERSION) throw new Error("it was made by a newer version of stimmy");
-  if (typeof file.label !== "string" || !isObject(file.scene) || !isObject(file.scene.entities)) throw damaged("its scene");
-  if (![file.components, file.motions].every((it) => it === undefined || isObject(it)) || !(file.sounds === undefined || Array.isArray(file.sounds))) throw damaged("what it uses");
+  if (typeof file.label !== "string" || !isRecord(file.scene) || !isRecord(file.scene.entities)) throw damaged("its scene");
+  if (![file.components, file.motions].every((it) => it === undefined || isRecord(it)) || !(file.sounds === undefined || Array.isArray(file.sounds))) throw damaged("what it uses");
   withoutMarkup(file.scene.inputs, "its inputs");
 
   /** What each thing of the file's is called here. */
@@ -262,7 +262,7 @@ export function readSceneFile(text: string, sounds: readonly SoundRecord[]): Bro
   }, registry);
   const { scene: bare } = asKept;
   const named = Object.keys(parts).length === 0 ? bare : { ...bare, components: { ...parts, ...bare.components } };
-  for (const [key, held] of Object.entries(named.components ?? {})) if (!isPartKey(key) || !isObject(held) || !isObject(held.makes)) throw damaged(`the component "${key}"`);
+  for (const [key, held] of Object.entries(named.components ?? {})) if (!isPartKey(key) || !isRecord(held) || !isRecord(held.makes)) throw damaged(`the component "${key}"`);
   inOrder(named.components ?? {}, (part, other) => JSON.stringify(part).includes(`"use":${JSON.stringify(other)}`));
   const entry = { ...asKept, scene: withCopies(settledIn(named)) };
 

@@ -2,6 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { part, sweep } from "./long.ts";
 
 const kept = new Map<string, string>();
 let full = "";
@@ -37,9 +38,9 @@ const played = (scene: SceneDefinition) => {
 const entry = (scene: SceneDefinition, more = {}) => ({ label: "Dusk", scene, changed: 1, listed: true as const, ...more });
 const sound = (id: string, name: string, more: Partial<SoundRecord> = {}): SoundRecord => ({ id, name, bytes: new Blob([new Uint8Array([0, 255, 128, 7])], { type: "audio/wav" }), length: 1, peaks: [0, 1], marks: [], auto: false, added: 5, ...more });
 
-test("every built-in scene, edited and so one's own, comes back from its file and plays as it did", async () => {
+sweep("every built-in scene, edited and so one's own, comes back from its file and plays as it did", async () => {
   wiped();
-  for (const [name, { scene }] of Object.entries(BUILT_IN)) {
+  for (const [name, { scene }] of part(Object.entries(BUILT_IN))) {
     const { text, missing } = await writeSceneFile(entry(rooted(scene), { of: name }), []);
     assert.equal(missing, 0, name);
     const back = readSceneFile(text, []);

@@ -26,7 +26,7 @@
 // State in, acts out; the caller applies them. `due` asks each generator what
 // it makes since the last time it was asked.
 
-import { isLoopOwner, type Act, type Target } from "../acts.ts";
+import { keyOf, isLoopOwner, type Act, type Target } from "../acts.ts";
 import { echoGenerator, generate, makesAfter, offAt, rollGenerator, ECHO_FEEDBACK, ECHO_GAP, ECHOES, ROLL, type Generator, type Heard, type Made, type Note } from "./generate.ts";
 
 export { ECHO_FEEDBACK, ECHO_GAP, ECHOES, ROLL };
@@ -102,8 +102,6 @@ export function createFx(): Fx {
   return { echo: false, roll: undefined, echoed: [], out: [], rolling: new Map(), echoing: new Map(), asked: -Infinity };
 }
 
-const keyOf = (target: Target, owner: string) =>
-  "entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`;
 
 /** What repeats `target` while `owner` holds it, or undefined: it does not roll. */
 const heldFor = (fx: Fx, target: Target, owner: string): Generator | undefined =>

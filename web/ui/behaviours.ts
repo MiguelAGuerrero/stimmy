@@ -24,7 +24,7 @@ import {
   type BehaviourMove, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type Json, type LiveEntity, type Registry, type Shape, type TakenInput,
 } from "../../src/scene/index.ts";
 import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.ts";
-import { el } from "./dom.ts";
+import { svg, el } from "./dom.ts";
 import { isCount, isLanding, markWords, wordOf } from "../vocabulary.ts";
 import { endings, isSquash } from "./endings.ts";
 import type { BeatHooks } from "./beat-curve.ts";
@@ -602,13 +602,6 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
 }
 
 // ---------------------------------------------------------------- drawing
-
-const NS = "http://www.w3.org/2000/svg";
-function svg(tag: string, attributes: Record<string, string> = {}): SVGElement {
-  const node = document.createElementNS(NS, tag);
-  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-  return node;
-}
 
 /** The example drawn: each input as a band (or a stroke per beat), the answer as a line, time across. */
 function diagram(example: BehaviourExample, colour: string): SVGElement {

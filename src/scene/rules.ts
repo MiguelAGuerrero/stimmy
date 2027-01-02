@@ -55,9 +55,6 @@ type Arrangements = Readonly<Record<string, object>>;
 type From = string | number;
 type Nodes = Record<string, NodeDefinition>;
 const LONG = 100;
-/** The functions a line may call that remember, with what each takes: what an editor offers. */
-export const RULE_FUNCTIONS = { was: 1, keep: 2, since: 1, starts: 1, each: 1, count: 2, toward: 2, unless: 1, ease: 1, one: 2 } as const;
-
 /** What the nodes a word needs are called, whichever lines read it. */
 const SENSE = "~rule ";
 const STATE = "state.";

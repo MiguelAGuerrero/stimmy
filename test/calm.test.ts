@@ -1,13 +1,13 @@
 // Reduce Motion: what is drawn moves less (web/render/calm.ts).
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, exposedValues, layout, registryOf, stepScene } from "../src/scene/index.ts";
 import { calmed, CALM_SHARE, stillsOf } from "../web/render/calm.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
+import { long } from "./long.ts";
 
-test("a tap on the circle: it grows half as far, and glows as much", () => {
+long("a tap on the circle: it grows half as far, and glows as much", () => {
   const world = createScene(BUILT_IN.circle!.scene, LIBRARY);
   for (let k = 0; k < 30; k++) stepScene(world, [{ input: "hit", value: k === 2 ? 1 : 0 }], 1 / 120);
   const live = world.entities.circle!;
@@ -19,7 +19,7 @@ test("a tap on the circle: it grows half as far, and glows as much", () => {
   assert.equal(values["glow.strength"], glow);
 });
 
-test("what turns holds still, and nothing at rest is changed", () => {
+long("what turns holds still, and nothing at rest is changed", () => {
   for (const [name, { scene }] of Object.entries(BUILT_IN)) {
     for (const [entity, { definition }] of Object.entries(scene.entities)) {
       const made = expandRepeats(definition, registryOf(scene, LIBRARY));
@@ -35,7 +35,7 @@ test("what turns holds still, and nothing at rest is changed", () => {
   }
 });
 
-test("a group that flows along its path as it is turned moves no more than it does in full", () => {
+long("a group that flows along its path as it is turned moves no more than it does in full", () => {
   for (const name of ["shell", "sunburst"]) {
     const world = createScene(BUILT_IN[name]!.scene, LIBRARY);
     const live = world.entities[name]!;

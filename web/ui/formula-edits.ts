@@ -55,6 +55,15 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   const at = foundAt(definition, property, registry);
   return at === undefined ? undefined : { ...at, functions: { ...registry.functions, ...at.root.functions } };
 }
+/** The words its motions are read by, kept for the definition and the motions known: neither is changed in place, and every value shown asks. */
+const WORDS = new WeakMap<EntityDefinition, { readonly known: Registry["expressions"]; readonly words: RackWords }>();
+function wordsOf(definition: EntityDefinition, registry: Registry): RackWords {
+  const kept = WORDS.get(definition);
+  if (kept !== undefined && kept.known === registry.expressions) return kept.words;
+  const words = rackWords(definition.racks ?? {}, registry, { ...definition.nodes, ...definition.rules }, rulesOfEach(definition.rules, definition.arrangements));
+  WORDS.set(definition, { known: registry.expressions, words });
+  return words;
+}
 function foundAt(definition: EntityDefinition, property: string, registry: Registry): Omit<FormulaAt, "functions"> | undefined {
   const components = definition.components ?? {};
   const component = Object.keys(components).filter((name) => property.startsWith(`${name}.`)).sort((a, b) => b.length - a.length)[0];
@@ -64,7 +73,7 @@ function foundAt(definition: EntityDefinition, property: string, registry: Regis
   const root = definition.arrangements?.[group];
   if (root === undefined) return undefined;
   const key = property.slice(component.length + 1);
-  const racks = rackWords(definition.racks ?? {}, registry, { ...definition.nodes, ...definition.rules }, rulesOfEach(definition.rules, definition.arrangements));
+  const racks = wordsOf(definition, registry);
   // A layout's knob written as a formula is no property of the group's path (nothing can drive it, for each copy has its own): found as it would be were it a number.
   const control = controlsOf(group, use.kind === "path" ? numbered(root) : root, registry).find((one) => one.component === component);
   const slot = control?.slots.find((one) => one.property === key);

@@ -128,13 +128,21 @@ function reworded<T>(thing: T, change: (word: string) => string): T {
 }
 /** Whether a formula of the entity reads the motion `rack`, by its name. */
 export function formulasRead(definition: EntityDefinition, rack: string): boolean {
-  const word = asWord(rack);
-  let read = false;
-  reworded(definition.arrangements, (one) => {
-    if (one.split(".")[0] === word) read = true;
-    return one;
-  });
-  return read;
+  return definition.arrangements !== undefined && wordsIn(definition.arrangements).has(asWord(rack));
+}
+const WORDS = new WeakMap<object, ReadonlySet<string>>();
+/** The first part of every word the formulas of `arrangements` read, kept for the object they were read from: a definition is never changed in place, and every motion on it asks. */
+function wordsIn(arrangements: object): ReadonlySet<string> {
+  let words = WORDS.get(arrangements);
+  if (words === undefined) {
+    const found = new Set<string>();
+    reworded(arrangements, (one) => {
+      found.add(one.split(".")[0]!);
+      return one;
+    });
+    WORDS.set(arrangements, (words = found));
+  }
+  return words;
 }
 /** The entity's groups with the motion `rack` read as `name` in their formulas. */
 export const formulasRenamed = (definition: EntityDefinition, rack: string, name: string): Pick<EntityDefinition, "arrangements"> =>

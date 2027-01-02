@@ -147,9 +147,22 @@ export function workOut(formula: Formula, scope: Vals, sums: Sums, functions: Re
   const moves = (sums.play !== undefined && playedIn(formula)) || (sums.forSent !== undefined && overIn(formula));
   if (!moves && !readsOf(formula).some((name) => isLive(Object.hasOwn(scope, name) ? scope[name] : undefined))) return evaluate(formula, scope as Scope, functions);
   // At rest it must be a number, as any formula must.
-  const at = evaluate(formula, restsOf(scope), functions);
+  const at = evaluate(formula, readAtRest(formula, scope), functions);
   const value = walk(parseFormula(formula), scope, sums);
   return isLive(value) ? { ref: value.ref, at } : at;
+}
+
+/** What `formula` reads, at rest: no more of `scope` than that, which for every formula of every copy is most of the work. All of it where something is missing, so the refusal says what there is. */
+function readAtRest(formula: string, scope: Vals): Scope {
+  if (overIn(formula)) return restsOf(scope);
+  const out: Record<string, number> = {};
+  for (const name of readsOf(formula)) {
+    if (!Object.hasOwn(scope, name)) return restsOf(scope);
+    out[name] = atRest(scope[name]!);
+  }
+  // One named as a constant is hides it.
+  for (const name in CONSTANTS) if (Object.hasOwn(scope, name)) out[name] = atRest(scope[name]!);
+  return out;
 }
 
 const reads = new Map<string, readonly string[]>();

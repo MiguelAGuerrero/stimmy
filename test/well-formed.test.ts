@@ -11,6 +11,7 @@ import { byItself, EMITTERS, filled, rootFor, STARTERS, starterRoot } from "../w
 import { formulaAt, inserted, motionNames, namesAt, refusal, sentText, withFormula } from "../web/ui/formula-edits.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
+import { part, sweep } from "./long.ts";
 
 const entries = Object.entries(LIBRARY.entries!);
 const holding = (name: string, root: ArrangementRoot): EntityDefinition => ({ components: {}, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, arrangements: { [name]: root } }) as unknown as EntityDefinition;
@@ -48,7 +49,7 @@ const LOOK = /^(stroke|shadow|inside|fill|alpha)/;
 const ring = (it: Made): ArrangementRoot => ({ count: 6, steps: [{ use: "ring" }], each: { it } });
 const strand = (size: Formula): Made => ({ use: "strand", knobs: { size } });
 
-test("every shape, layout, composition and emitter comes to numbers as it is added, and with any value at its ends", () => {
+sweep("every shape, layout, composition and emitter comes to numbers as it is added, and with any value at its ends", () => {
   const bad = failures();
   const added: [string, ArrangementRoot][] = [
     ...entries.filter(([, { group }]) => ["shape", "composition", "component", "place"].includes(group)).map(([name, entry]): [string, ArrangementRoot] => {
@@ -59,7 +60,7 @@ test("every shape, layout, composition and emitter comes to numbers as it is add
     ...STARTERS.map((one): [string, ArrangementRoot] => [one.label, starterRoot(one)]),
     ...EMITTERS.map(({ label, root }): [string, ArrangementRoot] => [label, root]),
   ];
-  for (const [name, root] of added) {
+  for (const [name, root] of part(added)) {
     bad.try(name, () => comes("g", root));
     // A shape's look is worked out alike wherever it is: one colour stands for it, but on the shape by itself.
     turned(name, "g", root, bad, (property) => isEntryUse(root) || property === "fill.h" || !LOOK.test(property));
@@ -80,10 +81,10 @@ test("every step and selector comes to numbers on one copy and on several, each 
   bad.none();
 });
 
-test("every group of the page's scenes takes any size, and any colour, of what it holds", () => {
+sweep("every group of the page's scenes takes any size, and any colour, of what it holds", () => {
   const bad = failures();
   const kinds = LIBRARY.components!;
-  for (const [scene, { scene: { entities, components = {} } }] of Object.entries(SCENES)) for (const { definition } of Object.values(entities)) for (const [name, root] of Object.entries(definition.arrangements ?? {})) {
+  for (const [scene, { scene: { entities, components = {} } }] of part(Object.entries(SCENES))) for (const { definition } of Object.values(entities)) for (const [name, root] of Object.entries(definition.arrangements ?? {})) {
     turned(`${scene}, ${name}`, name, root, bad, (property) => property === "fill.h" || Object.values(kinds).some(({ reach }) => reach === property), rackWords(definition.racks ?? {}, LIBRARY, { ...definition.nodes, ...definition.rules }, rulesOfEach(definition.rules, definition.arrangements)), withNamed(LIBRARY, components));
   }
   bad.none();
@@ -100,7 +101,7 @@ test("a shape's box and handles come to numbers with any of its values at its en
   bad.none();
 });
 
-test("every word the formula editor offers can be written where it offers it", () => {
+sweep("every word the formula editor offers can be written where it offers it", () => {
   const bad = failures();
   const coloured = (root: ArrangementRoot, component: string) => withControl("g", root, component, "fill.h", 200, LIBRARY)!;
   const groups: Record<string, ArrangementRoot> = {
@@ -113,7 +114,7 @@ test("every word the formula editor offers can be written where it offers it", (
     "rings on a ring": { count: 3, steps: [{ use: "ring" }], each: { inner: ring({ use: "circle" }) as Made } },
     "an emitter": EMITTERS[0]!.root,
   };
-  for (const [where, root] of Object.entries(groups)) {
+  for (const [where, root] of part(Object.entries(groups))) {
     const definition = expandRepeats(holding("g", root), LIBRARY);
     for (const { component, slots } of controlsOf("g", root, LIBRARY)) for (const [k, { property }] of slots.entries()) {
       if (property !== "fill.l" && LOOK.test(property)) continue;
@@ -164,7 +165,7 @@ test("a size with a motion in it keeps the motion once its colour is picked", ()
   comes("g", coloured);
 });
 
-test("a value that moves by a formula leaves the group's drawer, its guide and its marks to be drawn", () => {
+sweep("a value that moves by a formula leaves the group's drawer, its guide and its marks to be drawn", () => {
   const bad = failures();
   const groups = [
     ...entries.filter(([, { group }]) => ["shape", "composition", "place"].includes(group)).map(([name, entry]): [string, ArrangementRoot] => {
@@ -181,7 +182,7 @@ test("a value that moves by a formula leaves the group's drawer, its guide and i
     size: (root) => sizeOfGroup(root, LIBRARY),
     slots: (root) => slotsOf(root, LIBRARY),
   };
-  for (const [name, root] of groups) {
+  for (const [name, root] of part(groups)) {
     const definition = holding("g", root);
     const all = expandRepeats(definition, LIBRARY);
     for (const { component, slots } of controlsOf("g", root, LIBRARY)) for (const [k, { property }] of slots.entries()) {

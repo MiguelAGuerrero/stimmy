@@ -144,7 +144,7 @@ function onlyRow(step: Step, ui: Ui, set: (step: Step) => string | undefined, pa
   pick.setAttribute("aria-label", "Which copies it acts on");
   pick.dataset.key = `only:${path}`;
   pick.append(new Option("every copy", ""));
-  for (const [name, entry] of entriesIn(ui.registry, "select")) {
+  for (const [name] of entriesIn(ui.registry, "select")) {
     const option = new Option(name, name, false, typeof where === "object" && where.use === name);
     pick.append(option);
   }

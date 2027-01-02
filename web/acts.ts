@@ -34,6 +34,9 @@ export interface Act {
 /** Owners that are loops, whose acts are never recorded (the feedback guard). */
 export const LOOP_OWNER = "loop ";
 export const isLoopOwner = (owner: string) => owner.startsWith(LOOP_OWNER);
+/** Which hold or sound of whose an act is of: what starts, changes and stops it have the same. */
+export const keyOf = (target: Target, owner: string) =>
+  "entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`;
 
 /** A source's name: what kind it is and which, such as `sound:<id>`. */
 export const soundSource = (id: string) => `sound:${id}`;

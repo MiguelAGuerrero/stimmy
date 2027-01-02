@@ -8,14 +8,8 @@ import { IMAGES, sheetOf, SURFACES } from "../../src/library/index.ts";
 import { hexToOklch, linearToScreen, oklchToLinear, type LinearRgb } from "../render/colour.ts";
 import { imageAt, imageUrl } from "../render/images.ts";
 import { frameOf } from "../render/shapes.ts";
+import { svg as S } from "./dom.ts";
 
-const NS = "http://www.w3.org/2000/svg";
-const S = (tag: string, attributes: Record<string, string | number>, ...children: SVGElement[]): SVGElement => {
-  const it = document.createElementNS(NS, tag);
-  for (const [name, value] of Object.entries(attributes)) it.setAttribute(name, String(value));
-  it.append(...children);
-  return it;
-};
 type Values = Readonly<Record<string, number>>;
 
 /** The points of a table: enough that a surface which shines goes through its turns smoothly. */

@@ -83,7 +83,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<st
 }
 
 /** A number in at most a few characters. */
-function format(value: number): string {
+export function format(value: number): string {
   const a = Math.abs(value);
   const fixed = a >= 100 ? value.toFixed(0) : a >= 10 ? value.toFixed(1) : value.toFixed(2);
   const trimmed = fixed.includes(".") ? fixed.replace(/\.?0+$/, "") : fixed;

@@ -1063,7 +1063,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   if (!(count >= 1)) throw new Error(`the arrangement "${name}" is made ${counted} times: it must come out 1 or more`);
   if (Object.keys(making.out).length + count > ARRANGEMENT_BUDGET) throw new Error(`the arrangement "${making.root}" makes more than ${ARRANGEMENT_BUDGET} components`);
   const parent = handedNumbers(env.numbers);
-  const emitting = made.emits === undefined ? undefined : emittingOf(made, made.emits, count, env, making);
+  const emitting = made.emits === undefined ? undefined : emittingOf(made.emits, count, env, making);
   // Its copies moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
   const on = made.emits === undefined ? sums.multiply(laid.along, count) : 0;
   const all = making;
@@ -1166,7 +1166,7 @@ const handedNumbers = (numbers: Vals): Record<string, Val> =>
 const THROWN: readonly string[] = [...EMITTED, "throw.now"];
 
 /** An emitter's clock and how long its copies live, from what the group knows. */
-function emittingOf(made: Arrangement, emits: Emits, count: number, env: Env, making: Making): Emitting {
+function emittingOf(emits: Emits, count: number, env: Env, making: Making): Emitting {
   const driven = making.live?.get(emits)?.knobs;
   // A hold it is thrown by is the hold itself, as a motion's is: eased, it would be the same hold still when held again.
   // Each reads the others that are numbers.

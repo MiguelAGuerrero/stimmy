@@ -6,7 +6,8 @@ import { LIBRARY } from "../src/library/index.ts";
 import { controlName, controlsOf, createScene, expandRepeats, exposedValues, layout, replaceEntity, slotsOf, stepScene, withProperty, type ArrangementRoot, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
 import { openAsComponents, partLabel, pruned, unmade, withArrangement } from "../web/ui/compose.ts";
 import { goesRound, startingAmount, suits } from "../web/ui/links.ts";
-import { steppedInto, steppedOut, type Focus } from "../web/ui/focus.ts";
+import { steppedInto, steppedOut } from "../web/ui/focus-places.ts";
+import type { Focus } from "../web/ui/focus.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 
 const RINGS: ArrangementRoot = {

@@ -12,8 +12,9 @@
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
 import { buildAdds, inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type Json, type Knob, type NodeDefinition, type Registry, type Shape, type TakenInput } from "../src/scene/index.ts";
 import { kindOf } from "./ui/links.ts";
-import { fedBy, rackOf } from "./ui/motion-links.ts";
+import { rackOf } from "./ui/motion-links.ts";
 import { PART_ENTRIES, partFormulas } from "./parts.ts";
+import { namesKept, onKeptElsewhere, readKept, triedToKeep } from "./kept.ts";
 import { landsOn } from "./on-sound.ts";
 import { broughtForward } from "./scenes/mine.ts";
 
@@ -123,15 +124,7 @@ const isOwn = (value: unknown): value is OwnExpression => {
 /** A motion of one's own as kept, or read from a file (scenes/file.ts), in today's words; undefined if it is none. */
 export const asOwnExpression = (value: unknown): OwnExpression | undefined => (isOwn(value) ? broughtForward(value) : undefined);
 
-function read(): Record<string, OwnExpression> {
-  try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
-    if (kept === null || typeof kept !== "object") return {};
-    return Object.fromEntries(Object.entries(kept).filter((entry): entry is [string, OwnExpression] => !Object.hasOwn(BUILT_IN.expressions ?? {}, entry[0]) && isOwn(entry[1])).map(([key, value]) => [key, broughtForward(value)]));
-  } catch {
-    return {};
-  }
-}
+const read = (): Record<string, OwnExpression> => readKept(KEY, (value, key) => (Object.hasOwn(BUILT_IN.expressions ?? {}, key) ? undefined : asOwnExpression(value)));
 
 let own: Record<string, OwnExpression> = read();
 /** The person's own first, wherever the library is listed. */
@@ -147,24 +140,25 @@ export const LIBRARY: Registry = { ...BUILT_IN, expressions: offered(), entries:
 export const ownExpressions = (): Readonly<Record<string, OwnExpression>> => own;
 
 function keep(next: Record<string, OwnExpression>): string | undefined {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch (error) {
-    return `not saved: ${error instanceof Error ? error.message : String(error)}`;
-  }
+  const refused = triedToKeep(KEY, own, next);
+  if (refused === undefined) offer(next);
+  return refused;
+}
+function offer(next: Record<string, OwnExpression>): void {
   own = next;
   // Another object each time: the words formulas call motions by are remembered for the one they were read from (`motionWords`).
   Object.assign(LIBRARY, { expressions: offered() });
-  return undefined;
 }
+onKeptElsewhere(KEY, () => offer(read()));
 
 /** Keep the motion `rack` as one of the person's own called `label`; a message if it could not be. */
 export function keepExpression(definition: EntityDefinition, rack: string, label: string, heard: Heard): string | undefined {
   const use = definition.racks?.[rack];
   if (use === undefined || !isBehaviour(use)) return "that motion is gone";
   const kind = kindOf(use.behaviour);
+  const taken = namesKept(KEY);
   let n = 1;
-  while (Object.hasOwn(own, `${kind}#${n}`)) n++;
+  while (taken.has(`${kind}#${n}`)) n++;
   return keep({ ...own, [`${kind}#${n}`]: ownExpression(definition, rack, label, LIBRARY, heard) });
 }
 

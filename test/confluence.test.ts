@@ -3,6 +3,7 @@
 // time, not where any shape is.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { long } from "./long.ts";
 
 Object.assign(globalThis, { location: { search: "", href: "http://localhost/" }, localStorage: { getItem: () => null, setItem: () => {} } });
 const { CONFLUENCE } = await import("../web/scenes/confluence.ts");
@@ -27,7 +28,7 @@ function run(seconds: number, signals: (t: number) => Signal[] = () => [], each:
 /** The cosine of the angle between two hues: 1 alike, -1 opposite. */
 const alike = (a: number, b: number) => Math.cos(((a - b) * Math.PI) / 180);
 
-test("left alone it never stops: every voice is heard and shapes turn, and none leaves the room", () => {
+long("left alone it never stops: every voice is heard and shapes turn, and none leaves the room", () => {
   let farthest = 0;
   const late: Record<string, number> = {};
   const { count } = run(60, undefined, (read) => {
@@ -39,7 +40,7 @@ test("left alone it never stops: every voice is heard and shapes turn, and none 
   assert.ok(farthest < 1.5, `${farthest}`);
 });
 
-test("shapes near one another are more alike than those far apart, though nothing says which", () => {
+long("shapes near one another are more alike than those far apart, though nothing says which", () => {
   const [near, far] = [[0, 0], [0, 0]] as [[number, number], [number, number]];
   run(60, undefined, (read, t) => {
     if (t < 10 || Math.round(t * 120) % 60 !== 0) return;

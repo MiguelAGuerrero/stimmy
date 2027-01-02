@@ -11,6 +11,7 @@
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
 import { answering, chartsBy, componentsIn, controlsOf, createScene, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, isShapeMade, namesIn, SELF, slotsLeft, slotsOfEntry, withNamed, type Arrangement, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type InputDefinitions, type EntryUse, type KnobSpec, type LibraryEntry, type Made, type Motion, type OwnFunctions, type RackDefinition, type ShapeMade, type Registry, type SceneDefinition } from "../src/scene/index.ts";
+import { onKeptElsewhere, readKept, triedToKeep } from "./kept.ts";
 import { libraryFormulas } from "./kept-formulas.ts";
 import { blankScene, broughtForward, mineScenes, saveMine } from "./scenes/mine.ts";
 import { inputsBrought, reached, strings, withInputsOf } from "./reads.ts";
@@ -72,18 +73,7 @@ export function asPart(value: unknown): Part | undefined {
   return typeof part?.label === "string" && typeof part.makes?.each === "object" && part.makes.each !== null && typeof part.racks === "object" && part.racks !== null ? listedPart(broughtForward(part)) : undefined;
 }
 
-function read(): Record<string, Part> {
-  try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
-    if (kept === null || typeof kept !== "object") return {};
-    return Object.fromEntries(Object.entries(kept).flatMap(([key, value]): [string, Part][] => {
-      const part = isPartKey(key) ? asPart(value) : undefined;
-      return part === undefined ? [] : [[key, part]];
-    }));
-  } catch {
-    return {};
-  }
-}
+const read = (): Record<string, Part> => readKept(KEY, (value, key) => (isPartKey(key) ? asPart(value) : undefined));
 
 /** `parts` with those of `FORMER` they use and lack. */
 function complete(parts: Record<string, Part>): Record<string, Part> {
@@ -118,6 +108,10 @@ function offer(): void {
   Object.assign(PART_ENTRIES, all.entries, BUILT_IN.entries);
 }
 offer();
+onKeptElsewhere(KEY, () => {
+  own = complete(read());
+  offer();
+});
 /** The page edits a scene that names `named` for itself: the library, as the page runs on it, knows them too, and the library's formulas. */
 export function editedNames(named: Named): void {
   here = named;
@@ -145,11 +139,8 @@ export function keepParts(next: Record<string, Part>): string | undefined {
     spare = gone !== undefined;
     if (gone !== undefined) next = Object.fromEntries(Object.entries(next).filter(([key]) => key !== gone));
   }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-  } catch (error) {
-    return `not saved: ${error instanceof Error ? error.message : String(error)}`;
-  }
+  const refused = triedToKeep(KEY, own, next);
+  if (refused !== undefined) return refused;
   own = next;
   offer();
   return undefined;

@@ -5,9 +5,10 @@
 // its name in the address and the scene menu is "mine-<n>".
 
 import { LIBRARY } from "../../src/library/index.ts";
-import type { Arrangement, Chart, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
+import type { EntityDefinition, LibraryEntry, Registry, SceneDefinition } from "../../src/scene/index.ts";
 import type { PadEntry } from "../sources/folders.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
+import { namesKept, readKept, unreadIn, writeKept } from "../kept.ts";
 import { sceneAsDrawn } from "./listed.ts";
 import { withoutPresets } from "./plain.ts";
 
@@ -78,8 +79,11 @@ export function plainly(scene: SceneDefinition): SceneDefinition {
 
 /** The library with the components kept on this device, as they are written: what a scene made before layers may use. (web/parts.ts reads with this file, so not from there.) */
 function withParts(): Registry {
-  const parts = JSON.parse(localStorage.getItem("stimmy.components") ?? "{}") as Record<string, { readonly makes: Arrangement; readonly racks: Record<string, RackDefinition>; readonly charts?: Record<string, Chart> }> | null;
-  return { ...LIBRARY, entries: { ...LIBRARY.entries, ...Object.fromEntries(Object.entries(parts ?? {}).map(([key, { makes, racks, charts }]) => [key, { group: "component" as const, about: "", makes, racks, ...(charts === undefined ? {} : { charts }) }])) } };
+  const parts = readKept("stimmy.components", (value): LibraryEntry => {
+    const { makes, racks, charts } = value as Pick<LibraryEntry, "makes" | "racks" | "charts">;
+    return { group: "component", about: "", makes, racks, ...(charts === undefined ? {} : { charts }) };
+  });
+  return { ...LIBRARY, entries: { ...LIBRARY.entries, ...parts } };
 }
 
 /** What was kept as `entry`, in today's words, its components' found in `registry`. */
@@ -88,23 +92,23 @@ export function readEntry(entry: MineEntry, registry: Registry): MineEntry {
   return { ...entry, listed: true, scene: entry.listed === true ? scene : sceneAsDrawn(scene, registry) };
 }
 
-/** The person's scenes, by name, oldest first; none if storage is refused or what it holds cannot be read. */
+/** The person's scenes, by name, oldest first: each that can be read, and none if storage is refused. */
 export function mineScenes(): Record<string, MineEntry> {
-  try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
-    if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
-    const registry = withParts();
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, readEntry(entry, registry)]));
-  } catch {
-    return {};
-  }
+  const registry = withParts();
+  return readKept(KEY, (value, name) => {
+    const entry = value as MineEntry | null;
+    return isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object" ? readEntry(entry, registry) : undefined;
+  });
 }
+/** How many of the person's scenes are kept that cannot be read. */
+export const unreadScenes = (): number => unreadIn(KEY, mineScenes());
 
 /** Change every scene kept by `change`, and keep those it changes, when they were last edited left as it was. What cannot be kept stays as it is. */
 export function rewriteMine(change: (scene: SceneDefinition) => SceneDefinition): void {
-  const all = mineScenes();
+  const was = mineScenes();
+  const all = { ...was };
   let changed = false;
-  for (const [name, entry] of Object.entries(all)) {
+  for (const [name, entry] of Object.entries(was)) {
     try {
       const scene = change(entry.scene);
       if (scene === entry.scene) continue;
@@ -113,12 +117,8 @@ export function rewriteMine(change: (scene: SceneDefinition) => SceneDefinition)
     } catch { /* one that cannot be read is left */ }
   }
   try {
-    if (changed) keep(all);
+    if (changed) writeKept(KEY, was, all);
   } catch { /* storage full or refused: tried again when it is next opened */ }
-}
-
-function keep(all: Record<string, MineEntry>): void {
-  localStorage.setItem(KEY, JSON.stringify(all));
 }
 
 /** The entity a blank scene holds: nothing to see yet, and nothing that reacts: what plays a shape is what is linked to it. */
@@ -156,9 +156,10 @@ export function blankScene(): SceneDefinition {
 }
 
 /** A name no scene has yet. */
-function freeName(all: Readonly<Record<string, MineEntry>>): string {
+function freeName(): string {
+  const taken = namesKept(KEY);
   let n = 1;
-  while (Object.hasOwn(all, `mine-${n}`)) n++;
+  while (taken.has(`mine-${n}`)) n++;
   return `mine-${n}`;
 }
 
@@ -174,9 +175,9 @@ export function copyBuiltIn(of: string, label: string, scene: SceneDefinition, o
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 2;
   while (labels.has(`${label} ${k}`)) k++;
-  const name = freeName(all);
+  const name = freeName();
   const entry: MineEntry = { label: `${label} ${k}`, of, scene, changed: Date.now(), listed: true, ...own };
-  keep({ ...all, [name]: entry });
+  writeKept(KEY, all, { ...all, [name]: entry });
   return { name, entry };
 }
 
@@ -190,11 +191,11 @@ export function newMine(): string {
   const all = mineScenes();
   const empty = Object.keys(all).find((name) => untouched(all[name]!));
   if (empty !== undefined) return empty;
-  const name = freeName(all);
+  const name = freeName();
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 1;
   while (labels.has(`Scene ${k}`)) k++;
-  keep({ ...all, [name]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), sounds: [], listed: true } });
+  writeKept(KEY, all, { ...all, [name]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), sounds: [], listed: true } });
   return name;
 }
 
@@ -203,7 +204,7 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
   const all = mineScenes();
   const was = all[name];
   try {
-    keep({ ...all, [name]: { ...was, label: was?.label ?? name, scene, changed: Date.now(), listed: true } });
+    writeKept(KEY, all, { ...all, [name]: { ...was, label: was?.label ?? name, scene, changed: Date.now(), listed: true } });
     return undefined;
   } catch (error) {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;
@@ -214,14 +215,14 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
 export function saveMineSounds(name: string, sounds: readonly PadEntry[]): void {
   const all = mineScenes();
   const was = all[name];
-  if (was !== undefined) keep({ ...all, [name]: { ...was, sounds, changed: Date.now() } });
+  if (was !== undefined) writeKept(KEY, all, { ...all, [name]: { ...was, sounds, changed: Date.now() } });
 }
 
 /** Keep the scene `name`'s tempo. Throws where storage is full or refused. */
 export function saveMineTempo(name: string, tempo: number): void {
   const all = mineScenes();
   const was = all[name];
-  if (was !== undefined) keep({ ...all, [name]: { ...was, tempo } });
+  if (was !== undefined) writeKept(KEY, all, { ...all, [name]: { ...was, tempo } });
 }
 
 /** `label`, numbered where one of `labels` is that already ("Circle 2"). */
@@ -237,9 +238,9 @@ function freeLabel(label: string, labels: readonly string[]): string {
 /** Keep `entry`, read from a file (file.ts), as a new scene: its name, and what it is called, numbered as `renameMine` does. Throws where storage is full or refused. */
 export function bringMine(entry: MineEntry, labels: readonly string[] = []): { readonly name: string; readonly label: string } {
   const all = mineScenes();
-  const name = freeName(all);
+  const name = freeName();
   const label = freeLabel(entry.label, [...labels, ...Object.values(all).map((it) => it.label)]);
-  keep({ ...all, [name]: { ...entry, label } });
+  writeKept(KEY, all, { ...all, [name]: { ...entry, label } });
   return { name, label };
 }
 
@@ -249,25 +250,23 @@ export function renameMine(name: string, label: string, labels: readonly string[
   const was = all[name];
   if (was === undefined) return label;
   const free = freeLabel(label, [...labels, ...Object.keys(all).filter((it) => it !== name).map((it) => all[it]!.label)]);
-  keep({ ...all, [name]: { ...was, label: free } });
+  writeKept(KEY, all, { ...all, [name]: { ...was, label: free } });
   return free;
 }
 
 /** Delete the scene `name`; what it was, so it can be put back (`restoreMine`). */
 export function deleteMine(name: string): MineEntry | undefined {
   const all = mineScenes();
-  const was = all[name];
-  delete all[name];
-  keep(all);
+  const { [name]: was, ...rest } = all;
+  writeKept(KEY, all, rest);
   return was;
 }
 
 /** Put a deleted scene back, under its own name, or the next free one if a new scene has taken it since. Its name. */
 export function restoreMine(name: string, entry: MineEntry): string {
   const all = mineScenes();
-  let at = name;
-  for (let n = 1; Object.hasOwn(all, at); n++) at = `mine-${n}`;
-  keep({ ...all, [at]: entry });
+  const at = namesKept(KEY).has(name) ? freeName() : name;
+  writeKept(KEY, all, { ...all, [at]: entry });
   return at;
 }
 

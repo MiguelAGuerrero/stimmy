@@ -2,11 +2,11 @@
 // tap sets off, and the drop is of what was played; what is no rhythm, or is
 // left, is not one.
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene, type Signal } from "../src/scene/index.ts";
 import { DOWNBEAT, DOWNBEAT_SNAPPED, PHASES } from "../web/scenes/downbeat.ts";
+import { long } from "./long.ts";
 
 const DT = 1 / 120;
 interface Told { readonly name: string; readonly t: number; readonly values: Readonly<Record<string, number>> }
@@ -33,7 +33,7 @@ function played({ bpm = 120, steps, seconds, stops = seconds, sway = 0.015, taps
   return { world, read, told, energy, lit, phases, drop: phases.find(({ values }) => values.phase === PHASES.drop), count: (name: string, from = 0, to = seconds) => told.filter((it) => it.name === name && it.t >= from && it.t < to).length };
 }
 
-test("downbeat: a rhythm kept builds to a breath of quiet, and the tap after it is the drop, then a release", () => {
+long("downbeat: a rhythm kept builds to a breath of quiet, and the tap after it is the drop, then a release", () => {
   const { phases, drop, count, told } = played({ steps: [0, 4, 8, 12], seconds: 48 });
   assert.deepEqual(phases.slice(0, 4).map(({ values }) => values.phase), [PHASES.breath, PHASES.drop, PHASES.release, PHASES.building]);
   const breath = phases[0]!.t;
@@ -46,7 +46,7 @@ test("downbeat: a rhythm kept builds to a breath of quiet, and the tap after it 
   assert.ok(Math.abs(phases[2]!.t - drop!.t - 16) < 0.6, "eight bars");
 });
 
-test("downbeat: the drop's beat is of what was played", () => {
+long("downbeat: the drop's beat is of what was played", () => {
   const kind = (steps: readonly number[], seconds = 34) => {
     const { drop } = played({ steps, seconds });
     assert.ok(drop !== undefined, `${steps} dropped`);
@@ -58,7 +58,7 @@ test("downbeat: the drop's beat is of what was played", () => {
   assert.equal(kind([0, 4, 10], 45), "heavy");
 });
 
-test("downbeat: its tune is the bar that was played", () => {
+long("downbeat: its tune is the bar that was played", () => {
   const { told, drop, read } = played({ steps: [0, 3, 6, 8, 11, 14], seconds: 30 });
   const motif = read("latest");
   assert.deepEqual(Array.from({ length: 16 }, (_, step) => step).filter((step) => Math.floor(motif / 8 ** step) % 8 > 0), [0, 3, 6, 8, 11, 14]);
@@ -66,7 +66,7 @@ test("downbeat: its tune is the bar that was played", () => {
   assert.deepEqual(first, [0, 3, 6, 8, 11, 14]);
 });
 
-test("downbeat: left alone the energy goes, and taps that keep no rhythm hardly bring any", () => {
+long("downbeat: left alone the energy goes, and taps that keep no rhythm hardly bring any", () => {
   const left = played({ steps: [0, 4, 8, 12], seconds: 24, stops: 9 });
   assert.ok(Math.max(...left.energy) > 0.2);
   assert.equal(left.read("energy"), 0);
@@ -79,19 +79,19 @@ test("downbeat: left alone the energy goes, and taps that keep no rhythm hardly 
   assert.ok(Math.max(...loose.energy) < 0.6, `${Math.max(...loose.energy)}`);
 });
 
-test("downbeat: a breath nobody answers lets go", () => {
+long("downbeat: a breath nobody answers lets go", () => {
   const { phases } = played({ steps: [0, 4, 8, 12], seconds: 48 });
   const again = played({ steps: [0, 4, 8, 12], seconds: phases[0]!.t + 13, stops: phases[0]!.t });
   assert.deepEqual(again.phases.map(({ values }) => values.phase), [PHASES.breath, PHASES.building]);
 });
 
-test("downbeat: a drop begins a bar of the scene's own beat, for all that go by it", () => {
+long("downbeat: a drop begins a bar of the scene's own beat, for all that go by it", () => {
   const { drop } = played({ steps: [0, 4, 8, 12], seconds: 30 });
   const { world } = played({ steps: [0, 4, 8, 12], seconds: drop!.t + 0.05 });
   assert.ok(world.beat.at % 4 < 0.2, `${world.beat.at}`);
 });
 
-test("downbeat: the whole window lights less than three times in any second, at a quick pace too", () => {
+long("downbeat: the whole window lights less than three times in any second, at a quick pace too", () => {
   for (const [bpm, seconds] of [[190, 27], [120, 30]] as const) {
     const { lit, drop, count } = played({ bpm, steps: [0, 4, 8, 12], seconds, sway: 0 });
     assert.ok(drop !== undefined, `${bpm} dropped`);
@@ -101,7 +101,7 @@ test("downbeat: the whole window lights less than three times in any second, at 
   }
 });
 
-test("downbeat: played by hand, a little slower than the four that set it, three taps to a bar still build", () => {
+long("downbeat: played by hand, a little slower than the four that set it, three taps to a bar still build", () => {
   const beat = 60 / 108;
   const steps = [0, 4, 10];
   const taps = [0, 1, 2, 3].map((k) => 0.5 + k * beat);
@@ -110,7 +110,7 @@ test("downbeat: played by hand, a little slower than the four that set it, three
   assert.equal(drop?.values.heavy, 1);
 });
 
-test("downbeat: a sound stands on the wheel as high as it is, and builds to a drop as a tap does", () => {
+long("downbeat: a sound stands on the wheel as high as it is, and builds to a drop as a tap does", () => {
   const world = createScene(DOWNBEAT, LIBRARY);
   const [kick, hat] = [{ of: "kick", loud: 0.9, high: 0, rough: 0 }, { of: "hat", loud: 0.5, high: 1, rough: 1 }];
   for (let k = 0; k < 4.1 / DT; k++) stepScene(world, k >= 60 && (k - 60) % 60 === 0 ? [{ input: "hit", value: 0.9, sound: (k - 60) % 120 === 0 ? kick : hat }] : [], DT);
@@ -127,7 +127,7 @@ test("downbeat: a sound stands on the wheel as high as it is, and builds to a dr
 const STEP = 60 / 120 / 4;
 const times = (told: readonly Told[], name: string) => told.filter((it) => it.name === name).map(({ t }) => t);
 
-test("downbeat on the beat: what is judged is the same as ever, by when the finger landed", () => {
+long("downbeat on the beat: what is judged is the same as ever, by when the finger landed", () => {
   for (const lag of [0, 0.06]) {
     const [asEver, snapped] = [DOWNBEAT, DOWNBEAT_SNAPPED].map((scene) => played({ steps: [0, 3, 6, 8, 11, 14], seconds: 40, sway: 0.03, lag, scene }));
     assert.ok(asEver!.drop !== undefined, "it drops");
@@ -137,7 +137,7 @@ test("downbeat on the beat: what is judged is the same as ever, by when the fing
   }
 });
 
-test("downbeat on the beat: every tap clicks at once, and its note is with it or on the next step, never a step late", () => {
+long("downbeat on the beat: every tap clicks at once, and its note is with it or on the next step, never a step late", () => {
   const { told, phases } = played({ steps: [0, 2, 4, 7, 8, 10, 12, 15], seconds: 12, sway: 0.05, scene: DOWNBEAT_SNAPPED });
   assert.equal(phases.length, 0);
   const [clicks, notes] = [times(told, "clicked"), times(told, "played")];
@@ -150,7 +150,7 @@ test("downbeat on the beat: every tap clicks at once, and its note is with it or
   assert.deepEqual(waits.slice(0, 4), [0, 0, 0, 0]);
 });
 
-test("downbeat on the beat: a note that waited lands with what the scene strikes", () => {
+long("downbeat on the beat: a note that waited lands with what the scene strikes", () => {
   // Played along with the kick, a little early each time.
   const { told } = played({ steps: [0, 4, 8, 12], seconds: 9, sway: 0, taps: [0.5, 1, 1.5, 2, ...Array.from({ length: 12 }, (_, k) => 2.44 + k / 2)], scene: DOWNBEAT_SNAPPED });
   const kicks = times(told, "kicked");
@@ -159,12 +159,12 @@ test("downbeat on the beat: a note that waited lands with what the scene strikes
   for (const t of late) assert.ok(kicks.includes(t), `${t}`);
 });
 
-test("downbeat on the beat: the drop is still the tap itself", () => {
+long("downbeat on the beat: the drop is still the tap itself", () => {
   const { told, drop } = played({ steps: [0, 4, 8, 12], seconds: 34, sway: 0.04, scene: DOWNBEAT_SNAPPED });
   for (const name of ["dropped", "played", "kicked"]) assert.ok(told.some((it) => it.name === name && it.t === drop!.t), name);
 });
 
-test("downbeat on the beat: whoever sets no pace is put on the scene's own after eight taps", () => {
+long("downbeat on the beat: whoever sets no pace is put on the scene's own after eight taps", () => {
   let at = 0.5;
   const taps = Array.from({ length: 40 }, (_, k) => (at += 0.22 + 0.6 * ((k * 0.61803) % 1)));
   const { told } = played({ steps: [], taps, seconds: at + 1, scene: DOWNBEAT_SNAPPED });

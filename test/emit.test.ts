@@ -7,6 +7,7 @@ import { arrange, controlsOf, copyCentres, createScene, guideOf, stepScene, with
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 import { formulaAt, refusal, roomed, withFormula } from "../web/ui/formula-edits.ts";
 import { EMITTERS } from "../web/ui/compose.ts";
+import { long } from "./long.ts";
 
 const DT = 1 / 120;
 const near = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
@@ -156,7 +157,7 @@ test("every emitter offered makes a scene that runs", () => {
 /** The entity with what its arrangement makes beside it, as the editor holds it. */
 const held = (it: ArrangementRoot): EntityDefinition => ({ ...definitionOf(it), components: { ...arrange("it", it, LIBRARY), ...Object.fromEntries(controlsOf("it", it, LIBRARY).map((control) => [control.component, control.use!])) } });
 
-test("every value of every emitter offered takes a formula, keeps it, and runs by it", () => {
+long("every value of every emitter offered takes a formula, keeps it, and runs by it", () => {
   for (const { label, root } of EMITTERS) {
     const it = { ...root, count: Math.min(4, root.count as number) } as ArrangementRoot;
     const definition = held(it);

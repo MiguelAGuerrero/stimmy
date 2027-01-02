@@ -6,6 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, createScene, stepScene, type SceneDefinition } from "../src/scene/index.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { alike, drivenBy } from "../web/ui/drives.ts";
+import { long } from "./long.ts";
 
 const DT = 1 / 120;
 const open = (name: string) => createScene(SCENES[name]!.scene as SceneDefinition, LIBRARY);
@@ -50,7 +51,7 @@ test("drives: a sound no state has a say in is any's", () => {
   assert.ok(driven("confluence", "field").any.includes("turn"));
 });
 
-test("drives: whatever is struck, as each is played, is struck in a state that says so", () => {
+long("drives: whatever is struck, as each is played, is struck in a state that says so", () => {
   // Taps all over, a run of them in time, then none.
   for (const [name, entity, seconds] of [["downbeat", "wheel", 27], ["resonance", "field", 14], ["orchard", "tree", 14], ["leap", "land", 10], ["morph", "shape", 10], ["confluence", "field", 6]] as const) {
     const world = open(name);

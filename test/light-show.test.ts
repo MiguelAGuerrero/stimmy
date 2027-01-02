@@ -7,6 +7,7 @@ import { copyCentres, createScene, exposedInto, instantiate, stepScene, type Sig
 import { withoutComponent } from "../web/ui/compose.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { LIGHT_SHOW, RIG } from "../web/scenes/light-show.ts";
+import { long } from "./long.ts";
 
 const DT = 1 / 120;
 const MIRRORS = RIG.arrangements.mirrors.count as number;
@@ -49,7 +50,7 @@ test("a tap runs light round the ball, a few at a time, until all have been lit 
   assert.ok(all("spot.shadowBlur").every((v, i) => Math.abs(v - rest[i]!) < 0.5), "at rest again");
 });
 
-test("one tap does not open the curtain, a few do, and it closes again", () => {
+long("one tap does not open the curtain, a few do, and it closes again", () => {
   const { run, read, tap } = start();
   const shut = read()["right.x"]!;
   tap();

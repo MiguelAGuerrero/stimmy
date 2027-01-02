@@ -108,14 +108,6 @@ export function colour(name: string, l: number, c: number, h: number): Record<st
   return { [`${name}.l`]: { rest: l }, [`${name}.c`]: { rest: c }, [`${name}.h`]: { rest: h } };
 }
 
-/** Links from `id.x` and `id.y` to a component's place. */
-export function placeLinks(id: string, component: string) {
-  return [
-    { from: `${id}.x`, to: `${component}.x`, scale: 1 },
-    { from: `${id}.y`, to: `${component}.y`, scale: 1 },
-  ];
-}
-
 /** What a finger gives, all of which a voice played by touch hears. */
 const HEARS = ["hit", "note", "drag", "dragAcross", "dragUp", "dragSpeed"] as const;
 

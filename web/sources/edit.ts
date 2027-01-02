@@ -15,8 +15,8 @@
 // shared clock is `origin + at`, and the grid is the clock's, so quantize and
 // snap take the loop's origin.
 
-import type { Target } from "../acts.ts";
 import type { Loop, TimedAct } from "./loop.ts";
+import { keyOf, type Target } from "../acts.ts";
 
 const EPS = 1e-9;
 /** A hold's shortest, in beats, when stretched. */
@@ -26,7 +26,6 @@ const SAME_PRESS = 0.25;
 
 const wrap = (x: number, m: number) => ((x % m) + m) % m;
 const sorted = (acts: TimedAct[]) => acts.sort((a, b) => a.at - b.at);
-const keyOf = (target: Target, owner: string) => ("entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`);
 
 /**
  * A loop ready to edit, every mark its own and numbered afresh, with what

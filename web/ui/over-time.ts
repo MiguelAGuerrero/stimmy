@@ -10,7 +10,7 @@
 import { createState, step, type Patch } from "../../src/core/index.ts";
 import { BEATS, buildNodes, type BehaviourUse, type Registry, type Shape } from "../../src/scene/index.ts";
 import { isCount } from "../vocabulary.ts";
-import { el } from "./dom.ts";
+import { svg, el } from "./dom.ts";
 import { remembers } from "./history.ts";
 import { kindOf, playPorts } from "./links.ts";
 import { controlsOf, fedBy } from "./motion-links.ts";
@@ -124,17 +124,11 @@ export function said(value: number, far: number, unit: string): string {
   return `${+value.toFixed(places)}${unit}`;
 }
 
-const NS = "http://www.w3.org/2000/svg";
 const [WIDE, HIGH] = [300, 56];
 
 /** The timeline of a link: `run` as it moves `moved`. `set` draws it for another amount, as its slider is dragged. */
 export function timeline(run: Run, moved: Moved, amount: number, name: string, called: (from: string) => { readonly label: string; readonly colour: string }): { readonly element: HTMLElement; readonly set: (amount: number) => void } {
   const x = (k: number) => ((k * run.dt) / run.seconds) * WIDE;
-  const svg = (tag: string, attributes: Record<string, string>) => {
-    const node = document.createElementNS(NS, tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
-    return node;
-  };
   const plot = (high: number, ...inside: Element[]) => {
     const box = svg("svg", { viewBox: `0 0 ${WIDE} ${high}`, preserveAspectRatio: "none", "aria-hidden": "true" });
     box.append(...inside);

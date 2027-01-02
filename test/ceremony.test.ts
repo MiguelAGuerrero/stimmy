@@ -1,6 +1,5 @@
 // Ceremonies (web/ceremony.ts): how a scene closes, and opens again.
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene } from "../src/scene/index.ts";
@@ -8,6 +7,7 @@ import { CEREMONIES, GATHERS, lightAt, perform } from "../web/ceremony.ts";
 import { drawScene } from "../web/render/draw.ts";
 import { CORNER_ROW, ROW } from "../web/render/shapes.ts";
 import { BUILT_IN as SCENES } from "../web/scenes/index.ts";
+import { long } from "./long.ts";
 
 const ALL = Object.keys(SCENES);
 const MIDDLE = { x: 0, y: 0 };
@@ -27,18 +27,18 @@ function opened(name: string) {
 /** How much of a row shows: what is left of its last float once how it covers is taken off. */
 const shows = (rows: readonly number[], o: number) => rows[o + 15]! - 2 * Math.floor(rows[o + 15]! / 2 + 0.1);
 
-test("every scene has a ceremony of its own", () => {
+long("every scene has a ceremony of its own", () => {
   for (const name of ALL) assert.ok(CEREMONIES[name], name);
 });
 
-test("a scene not closing is drawn as it is", () => {
+long("a scene not closing is drawn as it is", () => {
   const { stage, drawing, rows } = opened("lotus");
   const before = rows();
   assert.equal(perform(stage, drawing, GATHERS, 0, MIDDLE), drawing);
   assert.deepEqual(rows(), before);
 });
 
-for (const name of ALL) test(`${name} begins to close from where it is, and nothing of it is left at the end`, () => {
+for (const name of ALL) long(`${name} begins to close from where it is, and nothing of it is left at the end`, () => {
   const { world, stage, drawing, rows, corners } = opened(name);
   const before = rows();
   perform(stage, drawing, CEREMONIES[name]!, 1e-3, MIDDLE);
@@ -56,7 +56,7 @@ for (const name of ALL) test(`${name} begins to close from where it is, and noth
   rows().forEach((float, k) => assert.ok(Math.abs(float - before[k]!) < 1e-6));
 });
 
-test("the outer parts go first where a ceremony says so", () => {
+long("the outer parts go first where a ceremony says so", () => {
   const { stage, drawing, rows } = opened("lotus");
   const before = rows();
   perform(stage, drawing, GATHERS, 0.35, MIDDLE);
@@ -67,7 +67,7 @@ test("the outer parts go first where a ceremony says so", () => {
   assert.ok(left(parts.at(-1)!) < left(parts[0]!));
 });
 
-test("the light comes up as the last of a scene goes", () => {
+long("the light comes up as the last of a scene goes", () => {
   assert.equal(lightAt(0), 0);
   assert.equal(lightAt(0.5), 0);
   assert.equal(lightAt(1), 1);

@@ -15,7 +15,6 @@
   - used Fit and opened the parts drawer;
   - pressed Escape;
   - timed rebuilds and the update work.
-  - Screenshots are in `shots/`.
 - Console: no page errors. The only warnings are the expected ones from the WebGPU fallback and swiftshader.
 
 Measured on the circle:

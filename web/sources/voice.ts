@@ -16,7 +16,7 @@
 // them, and tells the shape of the same steps.
 
 import { block, drawn, inScale, valueAt, type Block, type Step } from "./sequence.ts";
-import { ofRole, ROLE_LABELS, wholeOf, type SoundPart, type Stretch } from "./parts.ts";
+import { ofRole, wholeOf, type SoundPart, type Stretch } from "./parts.ts";
 import type { Part } from "./trim.ts";
 import { checkTune, FIRST_TUNE, lastNote, nextNote, noteFor, type Coming, type Tune } from "./tune.ts";
 import { checkBlend, fadeInto, LEAST_FADE, type Blend } from "./blend.ts";
@@ -28,7 +28,6 @@ export const SLOT_LABELS: Readonly<Record<Slot, string>> = { rest: "Rest", touch
 /** The stretch of the sound a slot plays: a phase, its attack and release together, or all of it. */
 export const SPOTS = ["windup", "attack", "release", "hit", "region", "all"] as const;
 export type Spot = (typeof SPOTS)[number];
-export const SPOT_LABELS: Readonly<Record<Spot, string>> = { ...ROLE_LABELS, hit: "Hit and tail" };
 
 /** How a slot plays: a block, the stretch of a sound it is best on, and whether its slopes start over once held past its last step. */
 interface How {
@@ -85,7 +84,6 @@ export function proposed(slot: Slot, now?: Slotted): Slotted[] {
 /** What of a touch bends the steps: time held, speed and strength from 0 to 1, across and up from -1 to 1. */
 export const BENDS = ["held", "across", "up", "speed", "strength"] as const;
 export type Bend = (typeof BENDS)[number];
-export const BEND_LABELS: Readonly<Record<Bend, string>> = { held: "Time held", across: "Across", up: "Up", speed: "Speed", strength: "Strength" };
 export type Pulls = Readonly<Record<Bend, number>>;
 
 /** What it bends. */

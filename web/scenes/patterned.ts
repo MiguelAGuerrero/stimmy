@@ -15,7 +15,7 @@
 //   maze        a grid                     each goes on to what the one beside it is
 //   crystal     none: they find one        what each is, is how many it touches
 
-import { BEATS, chartRef, shareRef, type Arrangement, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type SceneDefinition } from "../../src/scene/index.ts";
+import { BEATS, chartRef, shareRef, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type SceneDefinition } from "../../src/scene/index.ts";
 import { FINGER_FAR } from "../../src/library/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { after, chartBy, looks, TAPS } from "./build.ts";

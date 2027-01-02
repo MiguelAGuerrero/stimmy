@@ -14,7 +14,7 @@
 // What a picture moves is its numbers' own controls (`Held`, ui/number.ts), as
 // the dial and the pad do, so what an edit does is as it is on their sliders.
 
-import { el } from "./dom.ts";
+import { svg as S, el } from "./dom.ts";
 import { outline } from "./add-columns.ts";
 import { imageFace, type Kept } from "./image-face.ts";
 import { fromFraction, grab, toFraction, type Held, type Scale } from "./number.ts";
@@ -65,13 +65,6 @@ export interface Part {
   readonly held: Held;
 }
 
-const NS = "http://www.w3.org/2000/svg";
-const S = (tag: string, attributes: Record<string, string | number> = {}, ...children: SVGElement[]): SVGElement => {
-  const it = document.createElementNS(NS, tag);
-  for (const [name, value] of Object.entries(attributes)) it.setAttribute(name, String(value));
-  it.append(...children);
-  return it;
-};
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 
 /** A line through `points`, with corners `rounding` in, as far as its sides leave room. */

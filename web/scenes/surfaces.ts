@@ -11,7 +11,7 @@
 import { FORMS, soundNumber, type ImageName } from "../../src/library/index.ts";
 import { chartRef, type Chart, type EntityDefinition } from "../../src/scene/index.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
-import { after, chartBy, colour, HELD, heldFor, HOLDS, LETS_GO, looks, MUSES, played, spreads, TAPPED, TAPS } from "./build.ts";
+import { after, chartBy, colour, HELD, heldFor, LETS_GO, looks, MUSES, played, spreads, TAPPED, TAPS } from "./build.ts";
 import { backdrop, each, everywhere, picture, sceneOf, sounding, surface, type Lch } from "./pictured.ts";
 
 /** Goes by, one repeat of itself every `seconds`. */

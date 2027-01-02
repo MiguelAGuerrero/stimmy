@@ -10,7 +10,7 @@ import { createScene, expandRepeats, layerLook, slotCalled, withLayerLook, type 
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
 import { beforeGone, clippable, componentOf, groupable, grouped, groupedAll, hasSlots, maskable, maskedBy, maskOf, movedAll, movedLayer, outermost, plainGroup, putBeside, putInSlot, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
 import { dropAt, landing, type LayerRow } from "../web/ui/layers-panel.ts";
-import { nestedIn } from "../web/ui/focus.ts";
+import { nestedIn } from "../web/ui/focus-places.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
 import { BEHAVIOURS, FIRST_BEHAVIOUR } from "../web/sources/voice.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";

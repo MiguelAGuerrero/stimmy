@@ -17,8 +17,8 @@
 
 import { componentProperties, isArrangement, isBehaviour, withProperty, type BehaviourMove, type BehaviourUse, type Drawing, type Draws, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { calm } from "./motion.ts";
-import { el } from "./dom.ts";
-import { dragged, near, picture, pulled, S } from "./endings.ts";
+import { svg as S, el } from "./dom.ts";
+import { dragged, near, picture, pulled } from "./endings.ts";
 import type { Knob } from "./entity-graph.ts";
 import { freshRack, unlink } from "./links.ts";
 import { heldIn, numberControl } from "./number.ts";

@@ -1,54 +1,19 @@
 # Build log: each step compared with the reference design
 
-Status: current as of 2026-12-17, through step 17 (a component's state as a reference). Update this file at the end of every step.
+This is the record of how stimmy was built, one small step at a time, and how each step compared with the reference design in [modulation-core-concepts.md](modulation-core-concepts.md). The reference describes intent; this describes what exists, what was learned, and why it differs. Where the two disagree about what the code does, this file and the code win.
 
-This is the record of how the modulation core was actually built, one small step at a time, and how each step compared with the reference design in [modulation-core-concepts.md](modulation-core-concepts.md). The reference describes intent. This file describes what exists, what was learned, and why it differs. Where the two disagree about what the code does, this file and the code win.
-
-## How to use this (for people and agents picking up the work)
-
-1. Read **Where things stand** below, then look at [core-architecture-diagram.svg](core-architecture-diagram.svg).
-2. Skim the **Decisions** table: these were made by the project owner and should not be reopened without asking.
-3. Read the reference design for intent, especially the parts marked *not built*.
-4. Work in the same way the project has so far (see **Working method**).
-
-## Working method
-
-- **The reference design is a guide, not a build plan.** Build the least that works, then the next least.
-- **After each step, compare.** What agrees with the reference, what contradicts it, what it failed to anticipate. Then correct the reference with a short **As built** note, and add the step to this file.
-- **Ask before deciding.** The owner prefers clarifying questions when a request is underspecified, and prefers one recommendation over a survey of options.
-- **The core stays pure.** No dependencies, no clocks, no globals, no randomness, no rendering knowledge in `src/`. The page in `web/` is one consumer among possible others.
-- **Data over functions.** Behaviour is expressed as plain-data nodes built from a small set of primitives. Familiar behaviours are presets that write primitives; the core only ever runs primitives. Opaque function nodes are avoided because they defeat serialisation, inspection, static checks and a future move to shaders.
-- **Every step is verified.** Type check, tests, build, and a check in a headless browser emulating a phone, before committing.
+It is long, and nobody reads it through. Read this page, then find a step by its number or a word: `grep -n "^### Step"`. What is known of a subject is in the document [index.md](index.md) names for it.
 
 ## Where things stand
 
-**The core** (`src/`, TypeScript, no dependencies):
+As of step 531.
 
-| Folder | Holds |
-|---|---|
-| `src/core/` | The patch types and `resolve` (`link.ts`), the primitive nodes and `compile` (`graph.ts`), `State` and `step` (`step.ts`) |
-| `src/library/` | Presets by how they work (`presets/`), library racks (`racks/`), and `LIBRARY`, the names definitions use (`registry.ts`) |
-| `src/scene/` | Entities as data and `instantiate` (`entity.ts`), racks (`rack.ts`), event rules (`events.ts`: `checkEvents`, `collectEvents`), pools (`pool.ts`), routes (`routes.ts`), and the scene and its step (`scene.ts`) |
-
-(This table was a list of single files until step 52; steps 1 to 34 below describe the files as they were then.)
-
-**The model in one paragraph.** A patch is plain data: properties, links and nodes. `compile` turns all of it into one graph of primitive nodes: link shorthand becomes nodes, and each property becomes a chain (rest plus the sum of its links, then a clamp for its range, then a rate limit) ending in a node with the property's own name. Nodes are put in dependency order; a loop is legal only through `previous`. `step(patch, state, inputs, dt)` evaluates every node in that order, then updates the `previous` nodes, then reads link contributions and property values. All memory is in `State`, a plain-data value the caller owns; it saves as JSON and continues exactly. `resolve(patch, inputs)` answers where a patch comes to rest by stepping with unlimited time. `isSettled(state)` says whether stepping again would change anything.
-
-**Primitives.**
-
-| Kind | Nodes |
-|---|---|
-| No memory | `constant`, `add`, `multiply`, `divide` (by zero gives 0), `clamp`, `compare` (1 or 0), `curve`, `mix`, `wave` |
-| Memory | `age` (seconds since a reset; optional limit), `latch`, `previous` (one-step delay; the only legal way to close a loop), `history` (when the last N events happened), `recall` (seconds since one of them) |
-| Structure | `group`: one phase active at a time; phases are branches of memoryless nodes reading `@age` and `@from`; switches fire on a trigger or when a phase is done |
-
-A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that group is in that phase, else 0), or else an input's name. Properties are nodes, so they share the namespace.
-
-**Presets** (functions that write primitives): `gate`, `scale`, `transition` (cut), `limitRate`, `oscillator`, `countWithin`, `adsr`; phase helpers `hold`, `ramp`, `wobble`.
-
-**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a component state (`mood`: calm, excited, settle) driven by tap rhythm (`web/rhythm.ts`); a pool of 4 ring components (`web/rings.ts`), each a separate instance of a ring patch, resting invisible until a tap wakes one; event rules (`tap`, `beat`, `excited tap`) and one reaction (an excited tap wakes a ring); a debug panel whose first sections are the component's state, the pool and the latest events. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
-
-**Commands.** `npm test` (node's own test runner, 105 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
+- **The engine** (`src/`, TypeScript, no rendering, no dependency but Yoga): a patch of plain-data nodes, compiled, and stepped 120 times a second, with all memory in `State`. Over it, scenes as data: entities, arrangements of copies by formulas, motions, states as charts, rules, components with slots, emitters, and a beat.
+- **The app** (`web/`, three.js with WebGPU or WebGL2, Vite; an installable page that works offline): it opens in a session, which leads through 84 built-in scenes. `?studio` opens the launcher, with the person's own scenes, and the editor: layers, one drawer of values, and sounds made, imported, marked and looped.
+- **What the person makes** is kept on their device only: scenes, components, motions, formulas, state machines, drafts and settings in the browser's storage (`web/kept.ts`), sounds in IndexedDB. There is no account and no copy elsewhere but a scene exported as a file.
+- **Not built**: channels (`channels-plan.md`), the phases editor (`docs/mockups/phases.html`), states that keep and play a bar (`bar-memory-plan.md`), and snapping a mapping to the beat (`mappings-plan.md`). Each step ends with what it left out.
+- **Not tried**: most steps were checked on an emulated phone, not a real one; each says so.
+- **Known to be too large**: `web/main.ts`, `attachFocus` in `web/ui/focus.ts` and `createClipEditor` in `web/ui/clip-editor.ts`, being taken apart a piece at a time under the browser tests (step 531).
 
 ## Decisions
 
@@ -83,7 +48,7 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | The patch view (step 34) | **Read-only and live first**, full screen from the toolbar: one box per named node, grouped under the behaviour that brought it, lines into properties, sources drawn as wires into inputs; a box opens to show its primitives. Editing later | Editing from the start; every primitive at once; a panel in the sheet | Step 33, owner |
 | The editor's layout (after step 34) | **A conventional scene editor** after Unity and Unreal, with DAW ideas: docked panels on a desktop, tabs on a phone; Edit and Play modes; behaviours, sources and routes as components in the Inspector. Planned in [editor-plan.md](editor-plan.md) | Toolbar chips, a bottom sheet and a full-screen overlay | After step 34, owner |
 | What the editor shows (after step 34) | **Preset instances as devices**, by kind (generator, detector, response, state machine), configured in a **device chain** dock; behaviours **renamed racks** (bundles of devices and links, in the code too); sources shown as **generators on an input**; numbers editable. See [editor-plan.md](editor-plan.md) | Behaviours and sources as Unity-style components | After step 34, owner |
-| Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
+| Branches | As `CLAUDE.md` says | | Deploy |
 
 ## The steps
 
@@ -6436,3 +6401,18 @@ Checked: type check, tests (`test/draws.test.ts`), build, the bench before and a
 - **Hits found in a sound with none marked** are where it changes sharply or is suddenly louder, so a whoosh that swells has the one it ends in.
 
 Checked: type check, tests (`test/on-sound.test.ts`: every curve by every moment, natural and fitted, on four sounds), build, and on an emulated phone (390 by 844, 320 by 568, and on its side): a whoosh and a bounce brought from files, hits turned off and on, ways lengthened, Beat and back, undone, opened again; in Play the pad's sound had the shape at its largest 0.9 s after the touch, where its hit is; a tapped shape's own voice moved it; and the hit moved in the voice's view moved the curve. Not heard, and not tried on a real phone.
+
+### Step 531: what a review of the code found, put right (the owner: "Diagnose what's causing the slow tests, and let's resolve it. De-bloat the instructions, and let's fix the rest")
+
+- **Nothing that cannot be read costs anything else** (`web/kept.ts`). One scene that could not be read made all of them look gone, and the next one made was then written over them. Each thing is now read by itself; one that cannot be is left as it is in what is written, its name is given to no other, and the launcher says it is still kept. A whole record that is none is put aside (`stimmy.mine.unread`) before another is begun. The same for components, motions, formulas, state machines, and the sounds and tempos of scenes.
+- **Two tabs keep both their work.** Only what changed is written, into what is kept at that moment; and a tab hears of what another kept. The same scene changed in both is still the last one's.
+- **The tests, from about 13 minutes in Pages.** The time went on checks made for every built-in scene, which are more each week: now 84. The worst compared two whole states at every step, or made a whole scene again for each part taken out of it. Two were slow in the app too: opening the Graph read every node for every link, and a formula checked as it is typed put every value of the thing at rest. Long checks are now named so and dealt out (`test/long.ts`, `test/run.ts`): side by side here, over four machines in Pages. `npm run test:quick` leaves them out.
+- **A test of the compiled step tries fewer steps of a large patch** (90 to 600, from 240 to 900); the same faults planted in the engine are caught as before.
+- **The editor is tested in a browser** (`browser/`, `npm run test:browser`): nine journeys on the built site, on a phone and a desktop, before anything is published. They found that Undo pressed within a moment of an edit, or an edit made just as the page opened, lost a step: put right, and the steps are a file of their own (`web/steps.ts`).
+- **The instructions** are the rules, and rules for one part of the code are in `.claude/rules/`. What was a list of every document is `docs/index.md`.
+- **Nothing unused**: the type check refuses it. What three files or more each had a copy of is one: a drawing's element, a button, the key of an act.
+- **Six pieces out of the three largest files**: `web/steps.ts`, `web/handles.ts` and `web/called.ts` from `main.ts`, `web/ui/focus-places.ts` and `web/ui/focus-words.ts` from `focus.ts`, `web/ui/clip-parts.ts` from `clip-editor.ts`. Only what needs nothing of the file it was in was moved, and but for the steps nothing was changed in the moving.
+
+Not yet: those three files are still large (about 7,000, 5,800 and 3,700 lines), and what is left in them shares its variables, so each next piece has to be given what it needs. A sound's change is written up to 0.3 s after it is made, and a page loaded again in that time loses it.
+
+Checked: type check, all tests (6 min 52 s on four processors, from 10 min 39 s before the last of the scenes came), build, the bench and every built-in scene's patches and first states the same before and after, and the browser tests. Not tried on a real phone.

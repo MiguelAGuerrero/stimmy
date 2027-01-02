@@ -128,13 +128,6 @@ function stepMarked(pool: Pool, dt: number): void {
   }
 }
 
-/** Step one instance by `dt` seconds, if it is live, with its starting values as inputs. */
-export function stepInstance(pool: Pool, instance: Instance, dt: number): void {
-  pool.live.fill(0);
-  if (isLive(pool, instance)) pool.live[instance.lane] = 1;
-  stepMarked(pool, dt);
-}
-
 /** Step every live instance by `dt` seconds, with its starting values as inputs: all at once, as lanes. */
 export function stepPool(pool: Pool, dt: number): void {
   for (const instance of pool.instances) pool.live[instance.lane] = isLive(pool, instance) ? 1 : 0;

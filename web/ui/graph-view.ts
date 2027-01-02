@@ -19,10 +19,10 @@
 // Live values (review point 9) are read every frame through `update`: meters,
 // the values in the column heads, cells lit while their link moves something.
 
-import { CURVES, type Blend } from "../../src/core/index.ts";
-import { isBehaviour, isExpressionUse, lookOf, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type RackDefinition, type Registry, type Scene } from "../../src/scene/index.ts";
-import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, useOfBehaviour, usersOf, writeAt, type Cell, type Column, type Driver, type EntityGraph, type FeedPart, type Path } from "./entity-graph.ts";
-import { renderModulation, selectIn } from "./modulation-view.ts";
+import { CURVES } from "../../src/core/index.ts";
+import { isBehaviour, lookOf, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type RackDefinition, type Registry, type Scene } from "../../src/scene/index.ts";
+import { cellsAt, entityGraph, expressionNamed, insideOf, useOfBehaviour, usersOf, writeAt, type Cell, type Column, type Driver, type EntityGraph, type Path } from "./entity-graph.ts";
+import { format, renderModulation, selectIn } from "./modulation-view.ts";
 import { renderResponses } from "./responses-view.ts";
 import { el } from "./dom.ts";
 import { emptyView, type EmptyAction } from "./empty-view.ts";
@@ -69,14 +69,6 @@ export interface GraphView {
 
 type Level = { readonly at: "scene" } | { readonly at: "entity" } | { readonly at: "expression"; readonly path: Path };
 
-/** A number in at most a few characters: 40, 0.9, 0.12, 389. */
-function format(value: number): string {
-  const a = Math.abs(value);
-  const fixed = a >= 100 ? value.toFixed(0) : a >= 10 ? value.toFixed(1) : value.toFixed(2);
-  const trimmed = fixed.includes(".") ? fixed.replace(/\.?0+$/, "") : fixed;
-  return trimmed === "-0" ? "0" : trimmed;
-}
-
 /** A live value, at a fixed number of places so it does not jump about as it moves. */
 function live2(value: number): string {
   return Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(2);
@@ -106,14 +98,6 @@ function towardColour(cells: readonly Cell[], column: Column): string | undefine
   const at = (channel: string) => cells.find((cell) => cell.property === channel && cell.blend === "mix")?.toward;
   const [l, c, h] = column.channels.map(at);
   return l === undefined || c === undefined || h === undefined ? undefined : `oklch(${l} ${c} ${h})`;
-}
-
-/** Every number written in `value`, with where. */
-function numbersIn(value: Json, path: Path, out: { path: Path; value: number }[] = []): { path: Path; value: number }[] {
-  if (typeof value === "number") out.push({ path, value });
-  else if (Array.isArray(value)) value.forEach((item, i) => numbersIn(item as Json, [...path, i], out));
-  else if (value !== null && typeof value === "object") for (const [key, item] of Object.entries(value)) numbersIn(item as Json, [...path, key], out);
-  return out;
 }
 
 /** The value at `path` in `value`, if there is one. */

@@ -1,11 +1,11 @@
 // The three choreographed scenes (docs/choreography.md): each comes to its drop
 // by its own rule, played or left alone, and then begins again.
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, createScene, ofEach, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
 import { BREACH, CARRY_SCENE, CORPS } from "../web/scenes/choreographed.ts";
+import { long } from "./long.ts";
 
 const DT = 1 / 120;
 function run(name: string, scene: SceneDefinition, seconds: number, seen: (t: number, read: (node: string) => number) => void, taps: readonly number[] = [], at: readonly [number, number] = [0, 0]) {
@@ -22,7 +22,7 @@ function run(name: string, scene: SceneDefinition, seconds: number, seen: (t: nu
 }
 const evenly = (n: number, apart: number) => Array.from({ length: n }, (_, k) => 0.3 + k * apart);
 
-test("carry: 48 are counted, each once, and then it drops; taps bring it sooner, and are remembered as yours", () => {
+long("carry: 48 are counted, each once, and then it drops; taps bring it sooner, and are remembered as yours", () => {
   let most = 0;
   let last = 0;
   const alone = run("carry", CARRY_SCENE, 34, (_, read) => {
@@ -40,7 +40,7 @@ test("carry: 48 are counted, each once, and then it drops; taps bring it sooner,
   assert.equal(mine.toString(2).replaceAll("0", "").length, 20, "a bit for each tap");
 });
 
-test("breach: it drops as a shot gets out, and not before; a door is opened once", () => {
+long("breach: it drops as a shot gets out, and not before; a door is opened once", () => {
   let out: number | undefined;
   let was = Array.from({ length: 60 }, () => 0);
   const drops = run("breach", BREACH, 24, (t, read) => {
@@ -52,7 +52,7 @@ test("breach: it drops as a shot gets out, and not before; a door is opened once
   assert.ok(out !== undefined && drops[0]! > out && drops[0]! - out < 2, `out at ${out}, dropped at ${drops[0]}`);
 });
 
-test("corps: a move given is in the phrase from then on, where it was given, and they are one by the drop", () => {
+long("corps: a move given is in the phrase from then on, where it was given, and they are one by the drop", () => {
   const digits = (phrase: number) => [...Array(8).keys()].map((k) => Math.floor(phrase / 8 ** k) % 8);
   let before: number[] = [];
   let after: number[] = [];

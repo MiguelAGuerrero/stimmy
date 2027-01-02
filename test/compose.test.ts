@@ -10,6 +10,7 @@ import { hasLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "./wheel.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { CIRCLE } from "./circle.ts";
+import { part, sweep } from "./long.ts";
 
 const empty: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
 const made = (definition: EntityDefinition) => expandRepeats(definition, LIBRARY);
@@ -181,23 +182,26 @@ test("what fills a path is fitted to its slots: a shape's size, a nested path's 
   assert.ok(holdsNothing(emptied(filled(full, { use: "circle" }))));
 });
 
-test("any component of any built-in scene can be taken away, with all its racks running, and the scene still runs", () => {
-  for (const [scene, { scene: written }] of Object.entries(SCENES)) {
+sweep("any component of any built-in scene can be taken away, with all its racks running, and the scene still runs", () => {
+  for (const [scene, { scene: written }] of part(Object.entries(SCENES))) {
     const first = createScene(written, LIBRARY);
+    const world = createScene(written, LIBRARY);
+    const registry = registryOf(written, LIBRARY);
     for (const entity of Object.keys(first.entities)) {
       const copy = first.copies[entity];
       if (copy !== undefined && copy.lane > 0) continue;
       const names = Object.entries(first.entities[entity]!.definition.components ?? {}).filter(([, use]) => use.made === undefined).map(([name]) => name).slice(0, 4);
+      const whole = first.entities[entity]!.definition;
+      const running = Object.keys(whole.racks ?? {});
       for (const name of [...names, ...Object.keys(first.entities[entity]!.definition.arrangements ?? {})]) {
-        const world = createScene(written, LIBRARY);
-        const live = world.entities[entity]!;
-        const running = Object.keys(live.definition.racks ?? {});
-        const cut = withoutComponent(live.definition, running, name, registryOf(written, LIBRARY));
+        // Each from the entity as it was written, put where the last one is: making the whole scene again for each took most of the time.
+        const cut = withoutComponent(whole, running, name, registry);
         const after = replaceEntity(world, entity, cut);
         assert.ok(!Object.keys(after.definition.components ?? {}).includes(name), `${scene} ${entity} ${name}`);
         assert.ok(!Object.keys(after.definition.arrangements ?? {}).includes(name));
         stepScene(world, [], 1 / 60);
       }
+      replaceEntity(world, entity, { definition: whole, racks: first.entities[entity]!.racks });
     }
   }
 });

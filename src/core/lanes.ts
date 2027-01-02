@@ -366,8 +366,8 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
       }
       case "group": {
         const at = run.length;
-        run.push(() => {
-          const mask = clock.mask;});
+        // Its place among the steps: it is bound once every node it reads is.
+        run.push(() => {});
         groups.push(() => (run[at] = bindGroup(entry, lane, n, outer, clock, flagColumns.get(entry.id))));
         break;
       }

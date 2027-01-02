@@ -1,6 +1,5 @@
 // A built-in scene edited is kept as one's own (web/scenes/written.ts, mine.ts `copyBuiltIn`).
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandScene, moveEntity, replaceEntity, stepScene, type SceneDefinition } from "../src/scene/index.ts";
@@ -8,6 +7,7 @@ import { TESSELLATION } from "./field.ts";
 import { BUILT_IN, rooted } from "../web/scenes/index.ts";
 import { copyBuiltIn, mineScenes } from "../web/scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "../web/scenes/written.ts";
+import { long } from "./long.ts";
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, {
@@ -23,7 +23,7 @@ const played = (scene: SceneDefinition) => {
 };
 
 for (const [name, { label, scene }] of Object.entries(BUILT_IN)) {
-  test(`${name}, kept as one's own and opened again, is the scene it was`, () => {
+  long(`${name}, kept as one's own and opened again, is the scene it was`, () => {
     kept.clear();
     const { scene: written, placed, world } = open(rooted(scene));
     const now = sceneWritten(written, placed, world);
@@ -36,7 +36,7 @@ for (const [name, { label, scene }] of Object.entries(BUILT_IN)) {
   });
 }
 
-test("a repeated placement keeps an edit made to its copies, and goes back", () => {
+long("a repeated placement keeps an edit made to its copies, and goes back", () => {
   const { scene, placed, world } = open(rooted(TESSELLATION));
   const [name] = Object.entries(scene.entities).find(([, placement]) => placement.repeat !== undefined)!;
   const at = standsFor(world, scene, name)!;
@@ -55,7 +55,7 @@ test("a repeated placement keeps an edit made to its copies, and goes back", () 
   assert.deepEqual(world.entities[at]!.position, position);
 });
 
-test("copies of one scene are numbered in turn, with its own sounds and tempo", () => {
+long("copies of one scene are numbered in turn, with its own sounds and tempo", () => {
   kept.clear();
   const scene = rooted(BUILT_IN.circle!.scene);
   copyBuiltIn("circle", "Circle", scene);

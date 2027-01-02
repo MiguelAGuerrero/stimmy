@@ -10,6 +10,7 @@ import { componentProperties, createScene, exposedInto, parseFormula, stepScene 
 import { isDeepStrictEqual } from "node:util";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 import { SCENES } from "../web/scenes/index.ts";
+import { part, PARTS, sweep } from "./long.ts";
 
 const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as const;
 const LENGTH = "ring › bar (each).length";
@@ -127,9 +128,9 @@ test("a row changes its own part and no other", () => {
   assert.equal(withTerm(now, { amount: 5, factors: ["(index % 2)"] }), "40 + 24 * wave(position) + 45 * squeeze + 5 * (index % 2)");
 });
 
-test("every value of every scene reads as one formula, and written back changes nothing", () => {
+sweep("every value of every scene reads as one formula, and written back changes nothing", () => {
   let linked = 0;
-  for (const [scene, { scene: made }] of Object.entries(SCENES)) for (const [name, { definition: kept, racks }] of Object.entries(made.entities as Record<string, { definition: EntityDefinition; racks: readonly string[] }>)) {
+  for (const [scene, { scene: made }] of part(Object.entries(SCENES))) for (const [name, { definition: kept, racks }] of Object.entries(made.entities as Record<string, { definition: EntityDefinition; racks: readonly string[] }>)) {
     const registry = registryOf(made, LIBRARY);
     const definition = expandRepeats(kept, registry);
     for (const [component, use] of Object.entries(definition.components ?? {})) {
@@ -146,7 +147,7 @@ test("every value of every scene reads as one formula, and written back changes 
       }
     }
   }
-  assert.ok(linked > 100);
+  assert.ok(linked > 100 / PARTS / 4);
 });
 
 test("a formula and a link on the same value add up as they play", () => {

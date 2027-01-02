@@ -42,7 +42,7 @@ export * from "./component.ts";
 export * from "./flex.ts";
 export * from "./reach.ts";
 export * from "./chart.ts";
-export { countWord, eachOf, linesWritten, ofEach, mainChart, readByLine, RULE_FUNCTIONS, ruleWord, rulesOfEach, rulesWritten, type Rules } from "./rules.ts";
+export { countWord, eachOf, linesWritten, ofEach, mainChart, readByLine, ruleWord, rulesOfEach, rulesWritten, type Rules } from "./rules.ts";
 export * from "./curves.ts";
 export * from "./given.ts";
 export * from "./touched.ts";

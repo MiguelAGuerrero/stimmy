@@ -2,14 +2,14 @@
 // (web/scenes/slips.ts, docs/scene-check.md): each is said, and no built-in
 // scene has any.
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createScene, exposedInto, stepScene, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { slipsIn } from "../web/scenes/slips.ts";
+import { long } from "./long.ts";
 
-for (const [name, { scene }] of Object.entries(BUILT_IN)) test(`the ${name} scene has no slips`, () => assert.deepEqual(slipsIn(scene, LIBRARY), []));
+for (const [name, { scene }] of Object.entries(BUILT_IN)) long(`the ${name} scene has no slips`, () => assert.deepEqual(slipsIn(scene, LIBRARY), []));
 
 /** Eclipse as anyone may write it, one thing changed. */
 const changed = (change: (definition: any, placed: any) => void): SceneDefinition => {
@@ -30,13 +30,13 @@ const SLIPS: Readonly<Record<string, [Parameters<typeof changed>[0], RegExp]>> =
   "a motion never switched on": [(_, placed) => placed.racks.pop(), /the motion follows is written and never switched on/],
   "what cannot be made": [(it) => (it.components.sun.kind = "dsic"), /cannot be made: no component kind is called "dsic"/],
 };
-for (const [what, [change, says]] of Object.entries(SLIPS)) test(`${what} is said, once`, () => {
+for (const [what, [change, says]] of Object.entries(SLIPS)) long(`${what} is said, once`, () => {
   const slips = slipsIn(changed(change), LIBRARY);
   assert.equal(slips.length, 1, slips.join("\n"));
   assert.match(slips[0]!, says);
 });
 
-test("a film goes round for as long as its scene runs", () => {
+long("a film goes round for as long as its scene runs", () => {
   const world = createScene(BUILT_IN.campfire!.scene, LIBRARY);
   const plays = () => Object.keys(world.entities).flatMap((name) => Object.entries(exposedInto(world, name, {})).filter(([key]) => key === "flames 1 body.plays").map(([, value]) => value as number))[0]!;
   const run = (seconds: number) => {

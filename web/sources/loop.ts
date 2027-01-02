@@ -27,7 +27,7 @@
 //            holds is its own, under its own owner, and is let go of when it
 //            is muted or removed
 
-import { isLoopOwner, LOOP_OWNER, type Act, type Target } from "../acts.ts";
+import { keyOf, isLoopOwner, LOOP_OWNER, type Act, type Target } from "../acts.ts";
 
 /** An act at a time from the loop's start. */
 export interface TimedAct extends Act {
@@ -150,8 +150,6 @@ export function setDecay(play: LoopPlay, decay: number): void {
   play.pass = 0;
 }
 
-const keyOf = (target: Target, owner: string) =>
-  "entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`;
 
 export function startRecording(): Recording {
   return { acts: [] };

@@ -1,14 +1,14 @@
 // The page's scenes (web/scenes/, docs/visuals-gaps.md): each builds, runs
 // through a tap and a hold, and its properties stay numbers.
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createScene, stepScene } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { SCENES } from "../web/scenes/index.ts";
+import { long } from "./long.ts";
 
 for (const [name, entry] of Object.entries(SCENES)) {
-  test(`the ${name} scene builds and runs through a tap and a hold`, () => {
+  long(`the ${name} scene builds and runs through a tap and a hold`, () => {
     const world = createScene(entry.scene, LIBRARY);
     let events = 0;
     for (let i = 0; i < 120 * 4; i++) {

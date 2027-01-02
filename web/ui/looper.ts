@@ -52,7 +52,7 @@
 import { PAD_FOLDED, padBeside, padFolded } from "../room.ts";
 import { pullable } from "./pull.ts";
 import { isLoopOwner, soundSource, type Act, type Acts, type Target } from "../acts.ts";
-import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
+import { advance, asPlayFades, CONDITIONS, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
 import { forget, keep as keepLast, lastPress, ontoBar, periodFor, phrase, pulseOf, remember, repeated, retime, startPlayed, type Phrase } from "../sources/catch.ts";
 import { createDoubles, giveDouble, giveFlick, startDrag } from "./gestures.ts";
 import type { Place } from "./hand.ts";
@@ -66,6 +66,7 @@ import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, 
 import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 import { moves, plainName, wordColour, wordGlyph, wordOf } from "../vocabulary.ts";
 import { fitIn, roomFor, type MapFit, type MapRoom } from "./zone-map.ts";
+import { plain as el } from "./dom.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
 const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
@@ -271,13 +272,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     bent?: boolean;
   }
   const rings: Ring[] = [];
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
-    const it = document.createElement(tag);
-    it.className = className;
-    if (text !== undefined) it.textContent = text;
-    if (it instanceof HTMLButtonElement) it.type = "button";
-    return it;
-  };
 
   // ---- Play: the pad, its zones and its modifiers ----
   const zonesBox = el("div", "pad-zones");

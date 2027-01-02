@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node test/run.ts",
+    "test:quick": "node --test \"--test-skip-pattern=^long: \" \"test/*.test.ts\"",
+    "test:browser": "node --test browser/*.test.ts",
     "typecheck": "tsc --noEmit",
     "dev": "vite web",
     "bench": "node bench/bench.ts",

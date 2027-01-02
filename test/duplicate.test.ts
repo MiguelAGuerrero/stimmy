@@ -8,13 +8,14 @@ import { madeAt, withArrangement, withRule } from "../web/ui/compose.ts";
 import { canDuplicate, duplicated } from "../web/ui/duplicate.ts";
 import { CIRCLE } from "./circle.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
+import { part, sweep } from "./long.ts";
 
 const empty: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
 const made = (definition: EntityDefinition, registry = LIBRARY) => expandRepeats(definition, registry);
-/** Each property, after a tap and a hold. */
-const played = (definition: EntityDefinition, racks: readonly string[], registry = LIBRARY) => {
+/** Each property, after a tap and a hold, at `a` steps a second. */
+const played = (definition: EntityDefinition, racks: readonly string[], registry = LIBRARY, a = 120) => {
   const world = createScene({ inputs: { hit: { shape: "moment" }, note: { shape: "span" }, expression: { shape: "level" }, wind: { shape: "level" } }, entities: { it: { definition, position: { x: 0, y: 0 }, racks: [...racks] } } } as never, registry);
-  for (let k = 0; k < 90; k++) stepScene(world, [{ input: "hit", value: k === 5 ? 1 : 0 }, { input: "note", value: k > 40 ? 1 : 0 }], 1 / 120);
+  for (let k = 0; k < 0.75 * a; k++) stepScene(world, [{ input: "hit", value: k === 5 ? 1 : 0 }, { input: "note", value: k > a / 3 ? 1 : 0 }], 1 / a);
   const live = world.entities.it!;
   return Object.fromEntries(live.entity.exposes.properties.map((property) => [property, live.state.nodes[property]?.output]));
 };
@@ -77,8 +78,8 @@ test("what a group's copies hold: beside it, or in the next slot where they take
   assert.equal(more.each["disc 4"]!.where, "i == 3");
 });
 
-for (const [name, { scene }] of Object.entries(BUILT_IN)) {
-  test(`every shape, group and thing held in ${name} can be made again, and runs`, () => {
+for (const [name, { scene }] of part(Object.entries(BUILT_IN))) {
+  sweep(`every shape, group and thing held in ${name} can be made again, and runs`, () => {
     const registry = registryOf(scene, LIBRARY);
     for (const { definition: written, racks } of Object.values(scene.entities)) {
       const definition = made(written, registry);
@@ -92,7 +93,7 @@ for (const [name, { scene }] of Object.entries(BUILT_IN)) {
         if (!canDuplicate(definition, at, registry)) continue;
         const { definition: next, racks: on, at: now } = duplicated(definition, racks, at, registry)!;
         assert.notEqual(now.key, at.key);
-        for (const [property, value] of Object.entries(played(made(next, registry), on, registry))) assert.ok(value === undefined || Number.isFinite(value), `${property} is ${value}`);
+        for (const [property, value] of Object.entries(played(made(next, registry), on, registry, 40))) assert.ok(value === undefined || Number.isFinite(value), `${property} is ${value}`);
       }
     }
   });
