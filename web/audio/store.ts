@@ -13,6 +13,7 @@ import type { Part } from "../sources/trim.ts";
 import type { Made } from "../sources/phrase.ts";
 import type { DipPoint } from "../sources/tame.ts";
 import type { Folder } from "../sources/folders.ts";
+import { forgetUnwritten, withUnwritten } from "./unwritten.ts";
 
 export interface SoundRecord {
   readonly id: string;
@@ -172,7 +173,10 @@ export async function openSoundStore(): Promise<SoundStore> {
     persistent: () => persistent,
     async list() {
       const all = (await done((await open()).transaction(SOUNDS, "readonly").objectStore(SOUNDS).getAll())) as SoundRecord[];
-      return all.sort((a, b) => a.added - b.added);
+      // What the page went away with before it was written is written now.
+      const { sounds, late } = withUnwritten(all.sort((a, b) => a.added - b.added));
+      for (const record of late) void committed(db, (sounds) => sounds.put(record)).then(() => forgetUnwritten(record.id), () => undefined);
+      return sounds;
     },
     async put(record) {
       await committed(await open(), (sounds) => sounds.put(record));

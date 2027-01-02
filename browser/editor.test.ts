@@ -87,9 +87,12 @@ test("desktop: a sound's marks are cleared, undone, and there after a reload", l
   await taps("1");
   await button(page, "Clear all").click();
   await taps("");
-  // A sound is written a moment after its last change.
-  await new Promise((done) => setTimeout(done, 600));
-  // The dock is open as it was.
+  // At once, before the store has written it. The dock is open as it was.
+  await page.reload();
+  await button(page, "wind-up").click();
+  await taps("");
+  // And it is the store's by then: nothing is left beside it.
+  await keptHas(page, "stimmy.unwritten", "wind-up", false);
   await page.reload();
   await button(page, "wind-up").click();
   await taps("");

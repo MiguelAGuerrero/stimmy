@@ -6,7 +6,7 @@ It is long, and nobody reads it through. Read this page, then find a step by its
 
 ## Where things stand
 
-As of step 531.
+As of step 532.
 
 - **The engine** (`src/`, TypeScript, no rendering, no dependency but Yoga): a patch of plain-data nodes, compiled, and stepped 120 times a second, with all memory in `State`. Over it, scenes as data: entities, arrangements of copies by formulas, motions, states as charts, rules, components with slots, emitters, and a beat.
 - **The app** (`web/`, three.js with WebGPU or WebGL2, Vite; an installable page that works offline): it opens in a session, which leads through 84 built-in scenes. `?studio` opens the launcher, with the person's own scenes, and the editor: layers, one drawer of values, and sounds made, imported, marked and looped.
@@ -6416,3 +6416,13 @@ Checked: type check, tests (`test/on-sound.test.ts`: every curve by every moment
 Not yet: those three files are still large (about 7,000, 5,800 and 3,700 lines), and what is left in them shares its variables, so each next piece has to be given what it needs. A sound's change is written up to 0.3 s after it is made, and a page loaded again in that time loses it.
 
 Checked: type check, all tests (6 min 52 s on four processors, from 10 min 39 s before the last of the scenes came), build, the bench and every built-in scene's patches and first states the same before and after, and the browser tests. Not tried on a real phone.
+
+### Step 532: a sound's change is there after a quick reload (the owner, of what step 531 left open: "Close it")
+
+- **What was lost:** a sound is written 0.3 s after its last change, and at once when the page is put away; but a page loaded again does not wait for that writing, so the change could be gone.
+- **Kept beside the store** (`web/audio/unwritten.ts`): as the page is put away, what is not known to be written is kept at once in the browser's storage, all but its audio and waveform. It is the sound's when the sounds are next read, is written then, and is let go of once it is. One whose audio is another by then is left as it is stored.
+- **New audio** (a trim applied, or undone) is too large to keep so: it is written without the 0.3 s wait.
+
+Not covered: audio cut in the very moment the page goes; and a browser that is stopped with no warning, which loses what was done in the last 0.3 s.
+
+Checked: type check, all tests (`test/unwritten.test.ts`), build, and the browser tests, where a sound's marks are cleared and the page loaded again at once. Not tried on a real phone.

@@ -13,6 +13,7 @@ import type { SoundHeard } from "../../src/scene/index.ts";
 import { soundInput } from "./links.ts";
 import type { VoiceSound } from "../audio/played.ts";
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
+import { forgetUnwritten, keepUnwritten } from "../audio/unwritten.ts";
 import { heardBent } from "../audio/bend.ts";
 import { monoSamples, peaksOf, trimmed, type Player, type Space, type Span } from "../audio/player.ts";
 import { echoColour } from "../sources/fx.ts";
@@ -726,17 +727,29 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   /**
    * Marks change many times a second while dragged: a sound is written once
-   * its changes pause for 0.3 s, and at once when the page is put away (46.L6).
+   * its changes pause for 0.3 s, and at once when the page is put away (46.L6),
+   * beside the store too, which may not be in time (audio/unwritten.ts).
    */
   const writing = new Map<string, number>();
+  /** Every sound changed and not yet known to be written. */
+  const unwritten = new Set<string>();
   const write = (id: string) => {
     window.clearTimeout(writing.get(id));
     writing.delete(id);
     // Not if it was deleted meanwhile.
     const record = sounds.find((sound) => sound.id === id);
-    if (record !== undefined) store!.put(record).catch(() => say(`Couldn't keep the changes to ${record.name}: this device's storage may be full.`));
+    if (record === undefined) return void unwritten.delete(id);
+    store!.put(record).then(() => {
+      // Changed again meanwhile, it is written again.
+      if (sounds.find((sound) => sound.id === id) !== record) return;
+      unwritten.delete(id);
+      forgetUnwritten(id);
+    }).catch(() => say(`Couldn't keep the changes to ${record.name}: this device's storage may be full.`));
   };
-  const flush = () => [...writing.keys()].forEach(write);
+  const flush = () => {
+    if (store?.memory === false) keepUnwritten(sounds.filter(({ id }) => unwritten.has(id)));
+    [...writing.keys()].forEach(write);
+  };
   window.addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) flush();
@@ -753,7 +766,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       buffers.delete(record.id);
     }
     window.clearTimeout(writing.get(record.id));
-    writing.set(record.id, window.setTimeout(() => write(record.id), live ? 3000 : 300));
+    unwritten.add(record.id);
+    // New audio is not kept beside the store, so it is written without waiting.
+    if (previous !== undefined && record.bytes !== previous.bytes) write(record.id);
+    else writing.set(record.id, window.setTimeout(() => write(record.id), live ? 3000 : 300));
     if (live) editor.showLive(record);
     else show();
     if (previous !== undefined && (record.parts !== previous.parts || record.phases !== previous.phases || record.part !== previous.part || record.loop !== previous.loop || record.bytes !== previous.bytes)) hooks.timed(record.id);
